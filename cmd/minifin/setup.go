@@ -545,21 +545,27 @@ func (p *settingsPage) rows(a *app) []ui.Item {
 	if free := cardFree(dir); free >= 0 {
 		where.Sub += " · " + sizeText(free) + " free"
 	}
-	player := ui.Item{Label: "Video player", Icon: "play", Detail: "Auto"}
-	switch {
-	case a.cfg.Player == "ffplay":
-		player.Detail, player.Sub = "ffplay", "Always Onion's ffplay"
-	case a.pl.ownInstalled():
-		player.Sub = "minifin-player, else ffplay"
-	default:
-		player.Sub, player.Tint = "No minifin-player: ffplay", ui.Faint
-	}
-	return []ui.Item{
+	items := []ui.Item{
 		{Label: "Server", Sub: server, Icon: "server", Chevron: true, Value: "server"},
-		quality, subs, where, player,
-		{Label: "Clear pictures", Sub: "Posters kept on the card; they download again", Icon: "cross", Value: "pictures"},
-		ui.AppearanceItem(),
+		quality, subs, where,
 	}
+	// The A30 has only minifin-player, so there is no player to choose.
+	if !onA30() {
+		player := ui.Item{Label: "Video player", Icon: "play", Detail: "Auto"}
+		switch {
+		case a.cfg.Player == "ffplay":
+			player.Detail, player.Sub = "ffplay", "Always Onion's ffplay"
+		case a.pl.ownInstalled():
+			player.Sub = "minifin-player, else ffplay"
+		default:
+			player.Sub, player.Tint = "No minifin-player: ffplay", ui.Faint
+		}
+		items = append(items, player)
+	}
+	return append(items,
+		ui.Item{Label: "Clear pictures", Sub: "Posters kept on the card; they download again", Icon: "cross", Value: "pictures"},
+		ui.AppearanceItem(),
+	)
 }
 
 func (p *settingsPage) draw(a *app) {

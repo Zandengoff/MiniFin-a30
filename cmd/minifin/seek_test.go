@@ -102,7 +102,7 @@ func TestLocalSeek(t *testing.T) {
 	d, _ := testDownloads(t, f)
 	go d.Run()
 	defer d.Stop()
-	d.Add(shortItem())
+	d.Add(shortItem(), -1, -1)
 	dl := waitState(t, d, "m3", dlDone)
 	if len(dl.Parts) != 2 {
 		t.Fatalf("%d parts", len(dl.Parts))

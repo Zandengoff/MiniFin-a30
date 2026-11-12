@@ -19,6 +19,29 @@ PLAYER_SRCS := src/main.c src/player.c src/demux.c src/video_hw.c src/video_sw.c
 PLAYER_HDRS := $(wildcard src/*.h) src/third_party/font8x8.h
 PURE_SRCS   := src/srt.c src/proto.c src/clock.c src/font.c src/osd.c src/urlutil.c
 
+# ---- Miyoo A30 ----
+# The A30 has no MI_VDEC/MI_GFX and no libpadsp: decode with libavcodec,
+# draw/rotate straight into its 480x640 framebuffer and play through SDL2.
+# FFmpeg is linked statically (built into Dockerfile.a30); SDL2 is the
+# device's own at /usr/miyoo/lib.
+A30_IMAGE   ?= minifin-player-a30-toolchain
+A30_B       := $(B)/a30
+A30_FFMPEG  ?= /opt/ffmpeg-a30
+A30_SDL_INC ?= /workspace/SDL2-2.26.1/include
+A30_SDL_LIB ?= /workspace/miyooa30/usr/miyoo/lib
+A30_SRCS    := $(filter-out src/display.c src/audio.c src/video_hw.c,$(PLAYER_SRCS)) \
+               src/display_a30.c src/audio_a30.c src/video_hw_a30.c
+A30_CFLAGS  := -std=gnu99 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
+               -Wno-missing-field-initializers -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DMINIFIN_A30 \
+               -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -ffunction-sections -fdata-sections \
+               -I$(A30_SDL_INC) -I$(A30_FFMPEG)/include -Isrc
+A30_FFLIBS  := -lavformat -lavcodec -lswresample -lswscale -lavutil
+A30_LDFLAGS := -L$(A30_FFMPEG)/lib -L$(A30_SDL_LIB) -Wl,-rpath-link,$(A30_FFMPEG)/lib \
+               -Wl,-rpath-link,$(A30_SDL_LIB) -Wl,--allow-shlib-undefined -Wl,--gc-sections \
+               -Wl,--disable-new-dtags \
+               -Wl,-rpath,'$$ORIGIN/lib:/usr/miyoo/lib:/usr/miyoo/lib/sdl2'
+A30_LIBS    := $(A30_FFLIBS) -lSDL2 -lpthread -lm -ldl
+
 ARM_CFLAGS  := -std=gnu99 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
                -Wno-missing-field-initializers -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 \
                -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard \
@@ -30,7 +53,7 @@ ARM_LDFLAGS := -L$(SYSROOT)/lib -Wl,-rpath-link,$(SYSROOT)/lib -Wl,--allow-shlib
 ARM_LIBS    := -lavformat -lavcodec -lswresample -lswscale -lavutil \
                -lmi_sys -lmi_vdec -lmi_divp -lmi_gfx -lmi_common -ldl -lpthread -lm
 
-.PHONY: all cross deps docker image test clean
+.PHONY: all cross deps docker image test a30 a30-image cross-a30 clean
 all: test
 
 deps:
@@ -52,6 +75,23 @@ image:
 docker: image
 	docker run --rm -v "$(CURDIR):/src" -w /src $(IMAGE) make cross
 
+# The A30 image holds the cross compiler, the A30 SDL2 headers/libs and a
+# minimal static FFmpeg for ARM.
+a30-image:
+	docker build -t $(A30_IMAGE) -f Dockerfile.a30 .
+
+a30: a30-image
+	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
+	    -v "$(CURDIR):/src" -w /src $(A30_IMAGE) \
+	    sh -c 'make cross-a30 && sh tools/collect-a30-libs.sh build/a30/lib'
+
+cross-a30: $(A30_B)/minifin-player
+
+$(A30_B)/minifin-player: $(A30_SRCS) $(PLAYER_HDRS) Makefile Dockerfile.a30
+	@mkdir -p $(A30_B)
+	$(CROSS)gcc $(A30_CFLAGS) $(A30_SRCS) -o $@.debug $(A30_LDFLAGS) $(A30_LIBS)
+	$(CROSS)strip -o $@ $@.debug
+
 # Host tests: the parts with no device dependency.
 HOST_CC     ?= cc
 HOST_CFLAGS := -std=gnu99 -O1 -g -Wall -Wextra -Wno-unused-parameter -Isrc -fsanitize=address,undefined
@@ -66,4 +106,4 @@ $(B)/host/test_%: tests/test_%.c $(PURE_SRCS) $(PLAYER_HDRS) tests/check.h
 	$(HOST_CC) $(HOST_CFLAGS) $< $(PURE_SRCS) -o $@ -lm
 
 clean:
-	rm -rf $(B)/host $(B)/minifin-player $(B)/minifin-player.debug $(B)/probe
+	rm -rf $(B)/host $(B)/minifin-player $(B)/minifin-player.debug $(B)/probe $(B)/a30

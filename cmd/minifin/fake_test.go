@@ -48,6 +48,9 @@ type fakeJellyfin struct {
 	quiet     bool     // don't keep the requests (stress tests)
 	sessions  int      // play sessions handed out by PlaybackInfo
 	encStops  []string // DELETE /Videos/ActiveEncodings: "playSessionId deviceId"
+	// encodeText makes the fake server choose Encode for a text subtitle
+	// even though the device profile asks for External.
+	encodeText bool
 }
 
 type report struct {
@@ -324,6 +327,7 @@ func (f *fakeJellyfin) playbackInfo(w http.ResponseWriter, id string, q map[stri
 	f.playInfo = append(f.playInfo, body)
 	f.sessions++
 	psid := fmt.Sprintf("ps-%d", f.sessions)
+	encodeText := f.encodeText
 	f.mu.Unlock()
 	it := f.byID[id]
 	msid := "ms-" + id
@@ -337,7 +341,7 @@ func (f *fakeJellyfin) playbackInfo(w http.ResponseWriter, id string, q map[stri
 	for _, s := range streams {
 		if s.Type == "Subtitle" {
 			s.DeliveryMethod = "Encode"
-			if s.IsTextSubtitleStream && profileExternal(body) {
+			if s.IsTextSubtitleStream && profileExternal(body) && !encodeText {
 				s.DeliveryMethod = "External"
 				s.DeliveryURL = fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.subrip?api_key=%s", id, msid, s.Index, f.token)
 			}

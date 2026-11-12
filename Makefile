@@ -15,11 +15,12 @@ endif
 VERSION  ?= dev
 GALLERY  ?= build/screens
 HOST     ?= root@miyoo
+A30_HOST ?= spruce@192.168.0.119
 
-.PHONY: help test vet fmt lint check build package screens deploy clean
+.PHONY: help test vet fmt lint check build package screens deploy a30 a30-deploy clean
 
 help: ## list the targets
-	@awk -F':.*## ' '/^[a-z-]+:.*## /{printf "  %-8s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F':.*## ' '/^[a-z0-9-]+:.*## /{printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 test: ## unit tests
 	$(GO) test ./...
@@ -37,13 +38,19 @@ lint: ## staticcheck
 check: ## what CI checks
 	@test -z "$$($(GOFMT) -l cmd)" || { echo "gofmt needed: make fmt"; exit 1; }
 	$(MAKE) --no-print-directory vet test
-	for f in app/*.sh scripts/*.sh; do sh -n "$$f" || exit 1; done
+	for f in app/*.sh scripts/*.sh a30/*.sh; do sh -n "$$f" || exit 1; done
 
 build: ## the device binaries in dist/, stamped $(VERSION)
 	$(RUN) env VERSION=$(VERSION) sh scripts/build.sh
 
 package: build ## the release zip, app.json and SHA256SUMS in dist/
 	./scripts/package.sh $(VERSION)
+
+a30: ## build and package for the Miyoo A30 (dist/a30, MiniFin-A30.zip)
+	./a30/build.sh
+
+a30-deploy: ## copy dist/a30 to $(A30_HOST)
+	A30_HOST=$(A30_HOST) ./a30/deploy.sh
 
 screens: ## draw the app's screens into $(GALLERY)/
 	mkdir -p $(GALLERY)

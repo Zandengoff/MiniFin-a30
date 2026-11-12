@@ -3,6 +3,7 @@
 
 #include <libswscale/swscale.h>
 #include <stdlib.h>
+#include <unistd.h>
 
 #include "demux.h"
 #include "log.h"
@@ -23,7 +24,12 @@ SwDec *swdec_open(AVCodecContext *ctx)
     codec = avcodec_find_decoder(ctx->codec_id);
     s = calloc(1, sizeof *s);
     if (!codec || !s) goto fail;
-    ctx->thread_count = 2;
+    /* The Mini has two cores; the A30 reports four online. Leave one for
+     * the demuxer, audio and the video thread's own present. */
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    int threads = cores > 1 ? (int)cores : 1;
+    if (threads > 3) threads = 3;
+    ctx->thread_count = threads;
     ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
     ctx->flags2 |= CODEC_FLAG2_FAST;
     if (avcodec_open2(ctx, codec, &o) < 0) goto fail;

@@ -183,7 +183,8 @@ func (p *seasonPage) handle(a *app, ev ui.Event) bool {
 				return true
 			}
 			a.dl.Remove(it.ID)
-			if err := a.dl.Add(it); err != nil {
+			audio, sub := pickStreams(it, nil, nil, a.cfg.Subtitles)
+			if err := a.dl.Add(it, audio, sub); err != nil {
 				a.scr.Notice(a.input, "Can't download it", errText(err))
 			}
 		}
@@ -408,13 +409,18 @@ func (p *downloadsPage) handle(a *app, ev ui.Event) bool {
 		switch {
 		case !ok:
 		case dl.State == dlDone:
-			_, su := pickStreams(dl.Item, nil, nil, a.cfg.Subtitles)
+			su := -1
+			if dl.TracksSet {
+				su = dl.Sub // the subtitle chosen when it was downloaded
+			} else {
+				_, su = pickStreams(dl.Item, nil, nil, a.cfg.Subtitles)
+			}
 			start := dl.Position
 			if dl.Played {
 				start = 0
 			}
 			if su >= 0 && !hasSub(dl, su) {
-				su = -1
+				su = -1 // an image subtitle is already in the picture
 			}
 			a.play(dl.Item, start, -1, su) // the copy on the card
 		case a.offline:

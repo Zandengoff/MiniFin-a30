@@ -5,16 +5,25 @@
 #include <stdint.h>
 
 #include "display.h"
-#include "mi_sys.h"
 
 typedef struct Vdec Vdec;
 
+#ifdef MINIFIN_A30
+/* No MI_VDEC on the A30: the player always decodes with libavcodec. The
+ * type only exists so the shared code still compiles. */
+typedef struct {
+    uint64_t pts; /* as sent with the stream */
+    int valid;
+} HwFrame;
+#else
+#include "mi_sys.h"
 typedef struct {
     MI_SYS_BUF_HANDLE h;
     MI_SYS_BufInfo_t info;
     uint64_t pts; /* as sent with the stream */
     int valid;
 } HwFrame;
+#endif
 
 /* Needs MI_SYS_Init done. NULL when the decoder cannot be opened. */
 Vdec *vdec_open(int hevc, int width, int height);

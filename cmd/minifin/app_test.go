@@ -593,6 +593,23 @@ func TestSettings(t *testing.T) {
 	}
 }
 
+// The A30 has only minifin-player, so Settings must not offer a player
+// choice at all.
+func TestSettingsA30HidesPlayerChoice(t *testing.T) {
+	t.Setenv("MINIFIN_A30", "1")
+	f := newFakeJellyfin(t)
+	a, _ := testApp(t, f)
+	rows := newSettingsPage().rows(a)
+	for _, it := range rows {
+		if it.Label == "Video player" {
+			t.Fatal("A30 Settings still has the Video player row")
+		}
+	}
+	if rows[len(rows)-1].Label != "Appearance" {
+		t.Fatal("Settings don't end with Appearance")
+	}
+}
+
 // The token is sealed in secrets.enc, not readable on the card.
 func TestTokenSealed(t *testing.T) {
 	f := newFakeJellyfin(t)

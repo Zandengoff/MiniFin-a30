@@ -148,6 +148,9 @@ type app struct {
 }
 
 func main() {
+	// Use the same zone as the status bar (Onion's file, or the A30's
+	// spruceOS shared timezone) for log timestamps too.
+	time.Local = ui.Location()
 	version.Flag("minifin")
 	version.Note("minifin")
 	scr, err := ui.Open()
@@ -166,9 +169,21 @@ func main() {
 }
 
 // newApp sets the app up: settings, the token, the caches, the relay.
+// onA30 reports whether MiniFin is running on the Miyoo A30. Only
+// minifin-player is shipped there; there is no Onion ffplay.
+func onA30() bool { return os.Getenv("MINIFIN_A30") != "" }
+
 func newApp(scr *ui.Screen, input <-chan ui.Event, dir string) *app {
 	a := &app{scr: scr, input: input, dir: dir, done: make(chan func(), 16), redraw: make(chan struct{}, 1)}
 	a.cfg = loadSettings(dir)
+	if onA30() && a.cfg.Player == "ffplay" {
+		// An old settings file from before the A30 port, or a hand-edited
+		// one: the A30 has no ffplay, so go back to the player it has.
+		a.cfg.Player = ""
+		if err := saveSettings(dir, &a.cfg); err != nil {
+			log.Printf("settings: %v", err)
+		}
+	}
 	if a.cfg.DeviceID == "" {
 		a.cfg.DeviceID = newDeviceID()
 		if err := saveSettings(dir, &a.cfg); err != nil {
@@ -199,6 +214,9 @@ func newApp(scr *ui.Screen, input <-chan ui.Event, dir string) *app {
 	}
 	a.pl = newPlayers(dir)
 	a.pl.force = a.cfg.Player
+	if onA30() {
+		a.pl.force = ""
+	}
 	a.pend = &pending{path: filepath.Join(dir, "pending.json")}
 	return a
 }
@@ -262,8 +280,8 @@ func (a *app) later(fn func() func()) {
 }
 
 // run is the event loop: draw, then wait for a button, a background
-// result or a picture. Nothing is drawn on a timer except while something
-// loads.
+// result, a picture, or the next whole minute (so the clock in the status
+// bar does not go stale while the app sits idle).
 func (a *app) run() {
 	for !a.quit && len(a.stack) > 0 {
 		p := a.top()
@@ -272,6 +290,8 @@ func (a *app) run() {
 		var tick <-chan time.Time
 		if p.busy() {
 			tick = time.After(250 * time.Millisecond)
+		} else {
+			tick = time.After(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
 		}
 		select {
 		case ev, ok := <-a.input:

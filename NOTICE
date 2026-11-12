@@ -21,8 +21,12 @@ includes no Jellyfin code. Jellyfin is a trademark of its owners; MiniFin
 is not made by or affiliated with the Jellyfin project or Miyoo.
 
 minifin-player (player/ in this repository) is a separate program under
-the GNU General Public License, version 2 or later, because it links
-Onion OS's GPL build of FFmpeg. Its source is in player/, and the release
-zip carries its LICENSE and NOTICE as licenses/minifin-player-LICENSE and
-licenses/minifin-player-NOTICE. MiniFin itself (cmd/) is MIT: it runs the
-player as a separate process and doesn't link it.
+the GNU General Public License, version 2 or later, because on the Mini it
+links Onion OS's GPL build of FFmpeg. Its source is in player/, and the
+release zip carries its LICENSE and NOTICE as licenses/minifin-player-LICENSE
+and licenses/minifin-player-NOTICE. MiniFin itself (cmd/) is MIT: it runs
+the player as a separate process and doesn't link it.
+
+The A30 release also ships five FFmpeg 2.4.14 shared libraries in
+MiniFin/lib (LGPL-2.1-or-later, built without GPL components); its
+licenses/minifin-player-NOTICE and licenses/ffmpeg-LGPLv2.1 cover them.

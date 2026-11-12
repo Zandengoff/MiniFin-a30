@@ -1,0 +1,65 @@
+# Cross toolchain for minifin-player on the Miyoo A30 (spruceOS).
+#
+#   docker build -t minifin-player-a30-toolchain -f Dockerfile.a30 player
+#   docker run --rm -v "$PWD/player:/src" -w /src minifin-player-a30-toolchain make cross-a30
+#
+# Base image: the PaperBoat/MiniFin A30 image used by the other A30 ports.
+# It already has Debian Buster's arm-linux-gnueabihf GCC, the A30 sysroot
+# at /workspace/miyooa30 (SDL2 included) and the SDL2 2.26.1 headers.
+#
+# On top of it this builds a minimal shared FFmpeg 2.4.14 -- the same
+# release as Onion's, which the player's demux/decoder code targets. The
+# libraries are copied to the SD card in MiniFin/lib next to the player,
+# so the player does not need the device's firmware to carry them. Only the
+# pieces MiniFin uses are enabled: MPEG-TS/MP4 demuxing, H.264/AAC, the
+# MP4-to-Annex-B filter, HTTP/file input, swscale and swresample. ARM
+# assembly is kept (yasm is only needed for x86).
+#
+# --disable-neon: FFmpeg 2.4's NEON H.264 assembly faults on the A30's
+# sun8i Cortex-A7 (SIGSEGV in avformat_find_stream_info, a wild 0x80808080
+# pointer). The C, ARMv6 and VFP paths work; the player itself still uses
+# NEON (it is compiled with -mfpu=neon-vfpv4 and its own loops are fine).
+FROM miyooa30-toolchain:latest
+
+ENV CROSS=arm-linux-gnueabihf-
+ENV FFMPEG_PREFIX=/opt/ffmpeg-a30
+
+RUN set -eux; \
+    cd /tmp; \
+    wget -q https://ffmpeg.org/releases/ffmpeg-2.4.14.tar.xz; \
+    echo "736567ee95115876d7af7f99f2fa565417c351b748bdc05973618980da1df037  ffmpeg-2.4.14.tar.xz" | sha256sum -c -; \
+    tar -xf ffmpeg-2.4.14.tar.xz; \
+    cd ffmpeg-2.4.14; \
+    printf '%s\n' \
+        '#define _GNU_SOURCE' \
+        '#include <math.h>' '#include <stdarg.h>' '#include <sys/syscall.h>' '#include <unistd.h>' \
+        '#ifndef SYS_fcntl64' '#define SYS_fcntl64 221' '#endif' \
+        '__attribute__((visibility("hidden"))) int fcntl64(int fd, int cmd, ...) {' \
+        '    va_list ap; long arg;' \
+        '    va_start(ap, cmd); arg = va_arg(ap, long); va_end(ap);' \
+        '    return (int)syscall(SYS_fcntl64, fd, cmd, arg);' \
+        '}' \
+        '__attribute__((visibility("hidden"))) float exp2f(float x) { return (float)exp2((double)x); }' \
+        '__attribute__((visibility("hidden"))) float log2f(float x) { return (float)log2((double)x); }' \
+        '__attribute__((visibility("hidden"))) float powf(float x, float y) { return (float)pow((double)x, (double)y); }' \
+        > /tmp/a30compat.c; \
+    "${CROSS}gcc" -O2 -fPIC -fvisibility=hidden -c /tmp/a30compat.c -o /tmp/a30compat.o; \
+    ./configure \
+        --prefix="$FFMPEG_PREFIX" \
+        --enable-cross-compile --cross-prefix="$CROSS" --target-os=linux --arch=arm --cpu=cortex-a7 \
+        --disable-neon \
+        --enable-shared --disable-static --disable-programs --disable-doc --disable-yasm \
+        --disable-everything \
+        --enable-decoder=h264,aac --enable-parser=h264,aac --enable-bsf=h264_mp4toannexb \
+        --enable-demuxer=mpegts,mov --enable-protocol=file,http,tcp --enable-network \
+        --enable-swscale --enable-swresample \
+        --disable-avdevice --disable-avfilter --disable-postproc \
+        --disable-zlib --disable-bzlib --disable-lzma --disable-iconv \
+        --extra-ldflags="/tmp/a30compat.o -lm"; \
+    make -j"$(nproc)"; \
+    make install; \
+    cp COPYING.LGPLv2.1 "$FFMPEG_PREFIX/"; \
+    cd /; \
+    rm -rf /tmp/ffmpeg-2.4.14 /tmp/ffmpeg-2.4.14.tar.xz /tmp/a30compat.c /tmp/a30compat.o
+
+WORKDIR /src

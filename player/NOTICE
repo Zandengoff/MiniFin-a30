@@ -8,21 +8,30 @@ FFmpeg's own code is LGPL-2.1-or-later and GPL-2.0-or-later, so a program
 linking that build is distributed under the GPL. GPL-2.0-or-later keeps it
 compatible with both GPLv2 and GPLv3 code.
 
-What it links at run time (none of it is shipped with the player; the
-device already has every file):
+What it links at run time:
 
   libavformat.so.56, libavcodec.so.56, libavutil.so.54, libswresample.so.1,
   libswscale.so.3
-      FFmpeg 2.4.14, from /mnt/SDCARD/.tmp_update/lib/parasyte (Onion OS).
-      LGPL-2.1-or-later / GPL-2.0-or-later. https://ffmpeg.org
+      FFmpeg 2.4.14. On the Mini these are Onion OS's GPL build, from
+      /mnt/SDCARD/.tmp_update/lib/parasyte. The A30 package ships its own
+      copies in MiniFin/lib, built by player/Dockerfile.a30 from the same
+      release without --enable-gpl or --enable-nonfree, so those copies
+      are LGPL-2.1-or-later (licenses/ffmpeg-LGPLv2.1). https://ffmpeg.org
 
   libmi_sys.so, libmi_vdec.so, libmi_divp.so, libmi_gfx.so, libmi_common.so
       SigmaStar MI SDK, from /config/lib (device firmware). Proprietary,
-      Sigmastar Technology Corp. Used through their public C API only.
+      Sigmastar Technology Corp. Used through their public C API only. The
+      A30 build does not use these (it decodes with libavcodec and draws
+      into /dev/fb0).
 
   libpadsp.so
       Onion OS / Miyoo audio shim (/mnt/SDCARD/miyoo/lib or /customer/lib),
-      loaded with dlopen() to reach Onion's audioserver.
+      loaded with dlopen() to reach Onion's audioserver. Mini only; the A30
+      build plays through SDL2's ALSA backend.
+
+  libSDL2-2.0.so.0
+      The A30 firmware's SDL2 (/usr/miyoo/lib), used for audio only
+      (zlib licence). Mini builds do not use SDL.
 
   glibc (libc, libm, libpthread, libdl) from the device.
 

@@ -57,13 +57,19 @@ const (
 
 // Download is one video kept for offline viewing.
 type Download struct {
-	ID     string   `json:"id"`
-	Item   Item     `json:"item"`
-	Kbps   int      `json:"kbps"`
-	State  string   `json:"state"`
-	Reason string   `json:"reason,omitempty"`
-	Parts  []dlPart `json:"parts,omitempty"`
-	Subs   []dlSub  `json:"subs,omitempty"`
+	ID   string `json:"id"`
+	Item Item   `json:"item"`
+	Kbps int    `json:"kbps"`
+	// Audio and Sub are the stream indexes chosen on the video page when
+	// the download was queued (Sub -1 is Off). TracksSet is false for
+	// downloads made before these were kept; they use the server defaults.
+	Audio     int      `json:"audio"`
+	Sub       int      `json:"sub"`
+	TracksSet bool     `json:"tracks_set,omitempty"`
+	State     string   `json:"state"`
+	Reason    string   `json:"reason,omitempty"`
+	Parts     []dlPart `json:"parts,omitempty"`
+	Subs      []dlSub  `json:"subs,omitempty"`
 	// SubsChecked: the item's tracks have been read (an episode queued
 	// from a season's list comes without them).
 	SubsChecked bool      `json:"subs_checked,omitempty"`
@@ -283,9 +289,11 @@ func (d *downloads) SetDir(dir string) {
 	}
 }
 
-// Add queues item it for download, at the quality in Settings. It
-// refuses when the card hasn't the room for it.
-func (d *downloads) Add(it Item) error {
+// Add queues item it for download, at the quality in Settings, with the
+// audio stream audio and subtitle stream sub chosen on its page (-1 for
+// the server's default and no subtitle). It refuses when the card hasn't
+// the room for it.
+func (d *downloads) Add(it Item, audio, sub int) error {
 	kbps := d.kbps()
 	need := streamBytes(kbps, it.Runtime())
 	d.mu.Lock()
@@ -303,7 +311,8 @@ func (d *downloads) Add(it Item) error {
 	}
 	keep := it
 	keep.MediaSources = nil // the streams are re-read when it plays, if online
-	dl := &Download{ID: it.ID, Item: keep, Kbps: kbps, State: dlQueued, Need: need, Added: time.Now(), dir: dir}
+	dl := &Download{ID: it.ID, Item: keep, Kbps: kbps, Audio: audio, Sub: sub, TracksSet: true,
+		State: dlQueued, Need: need, Added: time.Now(), dir: dir}
 	dl.Subs = keepSubs(it)
 	dl.SubsChecked = len(streamsOf(it, "Video")) > 0 // a full item, its tracks known
 	if err := dl.save(); err != nil {
@@ -598,7 +607,11 @@ func (d *downloads) fetchPart(ctx context.Context, dl *Download, start90 int64) 
 			return err
 		}
 	}
-	plan, err := d.c.Plan(it, start, -1, -1, dl.Kbps, true)
+	audio, sub := -1, -1
+	if dl.TracksSet {
+		audio, sub = dl.Audio, dl.Sub
+	}
+	plan, err := d.c.Plan(it, start, audio, sub, dl.Kbps, true)
 	if err != nil {
 		return err
 	}

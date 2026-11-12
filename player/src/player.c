@@ -19,7 +19,9 @@
 #include "display.h"
 #include "input.h"
 #include "log.h"
+#ifndef MINIFIN_A30
 #include "mi_sys.h"
+#endif
 #include "osd.h"
 #include "srt.h"
 #include "video_hw.h"
@@ -168,6 +170,7 @@ static void note_shown(P *p, double t, double clk, int serial)
 }
 
 /* ---- video, hardware ---- */
+#ifndef MINIFIN_A30
 
 /* MI_SYS does not hold the decoder back when we keep frames: once its
  * output queue is full it overwrites the oldest. So only a few packets
@@ -485,6 +488,8 @@ static void *video_thread_hw(void *arg)
     for (int i = 0; i < POOL; i++) display_mma_free(pool[i].vir, pool[i].phys, pool[i].cap);
     return NULL;
 }
+
+#endif /* !MINIFIN_A30 */
 
 /* ---- video, software ---- */
 
@@ -821,11 +826,15 @@ int player_run(const Args *args)
     /* decoder */
     e = getenv("MINIFIN_DECODER");
     int want_hw = !(e && !strcmp(e, "sw"));
+#ifndef MINIFIN_A30
     if (want_hw && display_hw(p->disp) &&
         (p->di->vcodec == AV_CODEC_ID_H264 || p->di->vcodec == AV_CODEC_ID_HEVC)) {
         p->vdec = vdec_open(p->di->vcodec == AV_CODEC_ID_HEVC, p->di->width, p->di->height);
         if (p->vdec) p->vctx = demux_codec_copy(p->dm, 1);
     }
+#else
+    (void)want_hw;
+#endif
     if (!p->vdec) {
         p->sw = swdec_open(demux_codec_copy(p->dm, 1));
         if (!p->sw) {
@@ -843,7 +852,11 @@ int player_run(const Args *args)
 
     input = input_open();
     pthread_create(&th_demux, NULL, demux_thread, p->dm);
+#ifdef MINIFIN_A30
+    pthread_create(&th_video, NULL, video_thread_sw, p);
+#else
     pthread_create(&th_video, NULL, p->vdec ? video_thread_hw : video_thread_sw, p);
+#endif
     pthread_create(&th_audio, NULL, audio_thread, p);
     started = 1;
 
@@ -1097,7 +1110,11 @@ out:
     aout_close(p->ao);
     int hw = display_hw(p->disp);
     display_close(p->disp);
+#ifndef MINIFIN_A30
     if (hw) MI_SYS_Exit();
+#else
+    (void)hw;
+#endif
     input_close(input);
     demux_close(p->dm);
     srt_free(&srt);

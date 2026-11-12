@@ -320,6 +320,29 @@ func TestPlanProfileAndURL(t *testing.T) {
 	}
 }
 
+// Even if the server marks a text subtitle as Encode, the player can draw
+// it from the side; that is what makes Y work during playback.
+func TestPlanTextSubtitleExternalWhenServerEncodes(t *testing.T) {
+	f := newFakeJellyfin(t)
+	testEnv(t)
+	c := NewClient(f.URL(), f.token, "user-1", "minifin-test")
+	f.mu.Lock()
+	f.encodeText = true
+	f.mu.Unlock()
+	it, _ := c.Item("m1")
+	p, err := c.Plan(it, 0, -1, 3, 600, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.SubURL == "" {
+		t.Fatal("a text subtitle wasn't fetched for the player")
+	}
+	u, _ := url.Parse(p.URL)
+	if u.Query().Get("SubtitleStreamIndex") != "-1" || u.Query().Get("SubtitleMethod") != "" {
+		t.Errorf("subtitle left in the picture: %s", p.URL)
+	}
+}
+
 // A whole play: the plan, the relay, the player, the reports, and the
 // token in none of the URLs or the log.
 func TestPlayEndToEnd(t *testing.T) {

@@ -1,5 +1,6 @@
 /build/
 /dist/
+/MiniFin-A30.zip
 go.work
 go.work.sum
 .DS_Store

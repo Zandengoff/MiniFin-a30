@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/zakijss/minideck/appdir"
 	"github.com/zakijss/minideck/procs"
 	"github.com/zakijss/minideck/ui"
 )
@@ -259,6 +260,10 @@ type players struct {
 func newPlayers(dir string) *players {
 	pl := &players{own: dir + "/minifin-player", ffplay: "/mnt/SDCARD/.tmp_update/bin/ffplay",
 		ffplayDir: "/mnt/SDCARD/.tmp_update", startWait: 4 * time.Second, killWait: 5 * time.Second}
+	if os.Getenv("MINIFIN_A30") != "" {
+		// No Onion ffplay here; use one beside the app if a pack carries it.
+		pl.ffplay, pl.ffplayDir = dir+"/ffplay", ""
+	}
 	if p := os.Getenv("MINIFIN_PLAYER"); p != "" {
 		pl.own = p
 	}
@@ -279,12 +284,21 @@ func (pl *players) ownInstalled() bool {
 // shim the menu uses; without it the sound device is busy).
 // minifin-player loads that shim itself.
 func playEnv(preload bool) []string {
+	a30 := os.Getenv("MINIFIN_A30") != ""
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "SDL_VIDEODRIVER=") && !strings.HasPrefix(kv, "SDL_AUDIODRIVER=") &&
+		// On the A30 the player uses SDL2 for sound; keep the launcher's
+		// SDL_AUDIODRIVER=alsa. On Onion it is replaced by the padsp shim.
+		if !strings.HasPrefix(kv, "SDL_VIDEODRIVER=") &&
+			(!strings.HasPrefix(kv, "SDL_AUDIODRIVER=") || a30) &&
 			!strings.HasPrefix(kv, "LD_LIBRARY_PATH=") && !strings.HasPrefix(kv, "LD_PRELOAD=") {
 			env = append(env, kv)
 		}
+	}
+	if a30 {
+		// lib/ beside the player holds the FFmpeg libraries it ships with.
+		env = append(env, "LD_LIBRARY_PATH=/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib:"+appdir.Dir()+"/lib")
+		return env
 	}
 	env = append(env, "LD_LIBRARY_PATH=/lib:/config/lib:/mnt/SDCARD/miyoo/lib:/mnt/SDCARD/.tmp_update/lib:/mnt/SDCARD/.tmp_update/lib/parasyte:/customer/lib")
 	if preload && procs.Running("audioserver") {
@@ -315,13 +329,22 @@ type playOutcome struct {
 func (pl *players) play(ctx context.Context, req playRequest, input <-chan ui.Event, update func(pos float64, paused bool)) playOutcome {
 	why := ""
 	switch {
-	case pl.force == "ffplay":
+	case pl.force == "ffplay" && !onA30():
 		why = "Settings > Video player is set to ffplay"
 	case !pl.ownInstalled():
+		if onA30() {
+			// No Onion ffplay on the A30 to fall back to.
+			return playOutcome{Player: "minifin-player", Pos: req.Start, Err: "minifin-player isn't installed", Audio: -1, Sub: -1}
+		}
 		why = "minifin-player isn't installed"
 	default:
 		out, started := pl.runOwn(ctx, req, input, update)
 		if started || ctx.Err() != nil {
+			return out
+		}
+		if onA30() {
+			// The A30 package has no ffplay; report the player's own error
+			// instead of trying a binary that isn't there.
 			return out
 		}
 		why = "minifin-player didn't start (" + out.Err + ")"
@@ -422,16 +445,22 @@ func trackList(names []string) string {
 	return strings.Join(clean, "|")
 }
 
-// ffplayFilter flips the picture (the panel is mounted upside down and
-// ffplay draws straight to it) and samples a frame's timestamp each second
-// for the position (showinfo), as MiyooFin does.
-const ffplayFilter = `hflip,vflip,split=2[main][tap];[tap]select=isnan(prev_selected_t)+gte(t-prev_selected_t\,1)+lte(t-prev_selected_t\,-1),showinfo,nullsink;[main]null`
+// ffplayFilter samples a frame's timestamp each second for the position
+// (showinfo), as MiyooFin does. On the Mini it also flips the picture: the
+// panel is mounted upside down and ffplay draws straight to it. On the A30
+// SDL2 already presents it upright.
+func ffplayFilter() string {
+	if os.Getenv("MINIFIN_A30") != "" {
+		return `split=2[main][tap];[tap]select=isnan(prev_selected_t)+gte(t-prev_selected_t\,1)+lte(t-prev_selected_t\,-1),showinfo,nullsink;[main]null`
+	}
+	return `hflip,vflip,split=2[main][tap];[tap]select=isnan(prev_selected_t)+gte(t-prev_selected_t\,1)+lte(t-prev_selected_t\,-1),showinfo,nullsink;[main]null`
+}
 
 // ffplayArgs is Onion's ffplay's command line for req.
 func ffplayArgs(req playRequest) []string {
 	return []string{"-fs", "-autoexit", "-stats", "-sn",
 		"-probesize", "262144", "-analyzeduration", "1000000",
-		"-vf", ffplayFilter, "-i", req.URL}
+		"-vf", ffplayFilter(), "-i", req.URL}
 }
 
 // runFFplay plays req with Onion's ffplay. It knows its keys from the

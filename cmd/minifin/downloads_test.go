@@ -61,7 +61,7 @@ func TestDownloadWhole(t *testing.T) {
 	d, _ := testDownloads(t, f)
 	go d.Run()
 	defer d.Stop()
-	if err := d.Add(shortItem()); err != nil {
+	if err := d.Add(shortItem(), -1, -1); err != nil {
 		t.Fatal(err)
 	}
 	dl := waitState(t, d, "m3", dlDone)
@@ -101,6 +101,32 @@ func TestDownloadWhole(t *testing.T) {
 	}
 }
 
+// A download uses the audio and subtitle chosen on the video page, not
+// the server's defaults.
+func TestDownloadUsesSelectedTracks(t *testing.T) {
+	f := newFakeJellyfin(t)
+	d, _ := testDownloads(t, f)
+	go d.Run()
+	defer d.Stop()
+	if err := d.Add(shortItem(), 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	dl := waitState(t, d, "m3", dlDone)
+	if !dl.TracksSet || dl.Audio != 1 || dl.Sub != 2 {
+		t.Fatalf("tracks %+v", dl)
+	}
+	f.mu.Lock()
+	if len(f.playInfo) == 0 {
+		f.mu.Unlock()
+		t.Fatal("no PlaybackInfo request")
+	}
+	body := f.playInfo[len(f.playInfo)-1]
+	f.mu.Unlock()
+	if body["AudioStreamIndex"] != float64(1) || body["SubtitleStreamIndex"] != float64(2) {
+		t.Fatalf("asked for audio %v subtitle %v", body["AudioStreamIndex"], body["SubtitleStreamIndex"])
+	}
+}
+
 // An interrupted download goes on from its last keyframe, and its parts
 // play as one stream with no jump in the timestamps.
 func TestDownloadResume(t *testing.T) {
@@ -109,7 +135,7 @@ func TestDownloadResume(t *testing.T) {
 	d, _ := testDownloads(t, f)
 	go d.Run()
 	defer d.Stop()
-	d.Add(shortItem())
+	d.Add(shortItem(), -1, -1)
 	dl := waitState(t, d, "m3", dlDone)
 	if len(dl.Parts) != 2 {
 		t.Fatalf("%d parts", len(dl.Parts))
@@ -151,7 +177,7 @@ func TestDownloadNoSpace(t *testing.T) {
 	d, _ := testDownloads(t, f)
 	d.free = func(string) int64 { return 300 << 20 }
 	big := f.byID["m1"]
-	err := d.Add(big)
+	err := d.Add(big, -1, -1)
 	if err == nil || !strings.Contains(err.Error(), "needs about 1.3 GB") || !strings.Contains(err.Error(), "100 MB free") {
 		t.Fatalf("Add: %v", err)
 	}
@@ -164,7 +190,7 @@ func TestDownloadNoSpace(t *testing.T) {
 	f.runtime = 600
 	it := shortItem()
 	it.RunTimeTicks = 600 * ticksPerSecond
-	if err := d.Add(it); err != nil {
+	if err := d.Add(it, -1, -1); err != nil {
 		t.Fatal(err)
 	}
 	free = 1 << 20
@@ -186,7 +212,7 @@ func TestDownloadCorrupt(t *testing.T) {
 	f := newFakeJellyfin(t)
 	d, dir := testDownloads(t, f)
 	go d.Run()
-	d.Add(shortItem())
+	d.Add(shortItem(), -1, -1)
 	dl := waitState(t, d, "m3", dlDone)
 	d.Stop()
 
@@ -228,7 +254,7 @@ func TestOfflineMode(t *testing.T) {
 	f := newFakeJellyfin(t)
 	a, in := testApp(t, f)
 	go a.dl.Run()
-	a.dl.Add(shortItem())
+	a.dl.Add(shortItem(), -1, -1)
 	waitState(t, a.dl, "m3", dlDone)
 
 	a.c.SetLogin("http://127.0.0.1:1", f.token, "user-1") // the server is gone

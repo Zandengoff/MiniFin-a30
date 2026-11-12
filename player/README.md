@@ -186,6 +186,37 @@ files; only the order of the version table differs. At run time the device's own
 binary needs GLIBC_2.4 and GLIBC_2.17 symbols only. A clean `make docker` takes about 2 minutes
 and gives the same binary each time.
 
+## Miyoo A30
+
+```
+make a30                            # -> build/a30/minifin-player, build/a30/lib
+```
+
+The A30 build uses `Dockerfile.a30` (from the A30 ports' `miyooa30-toolchain`
+image) and keeps the same demux/clock/OSD code as the Mini, with different
+device layers:
+
+- `display_a30.c`: composes the logical 640x480 frame and turns it 90° CCW
+  into the A30's 480x640 `/dev/fb0`, double-buffered when the driver has two
+  pages.
+- `audio_a30.c`: SDL2 audio (the launcher sets `SDL_AUDIODRIVER=alsa`); the
+  rest of the player still resamples to the rate the device gives.
+- `video_sw.c`: software H.264/H.265 with libavcodec; there is no MI_VDEC.
+- `input.c`: finds the pad's evdev node instead of assuming event0.
+
+FFmpeg 2.4.14 is built shared and travels with the player (`build/a30/lib`,
+packaged as `MiniFin/lib`), so the player needs no FFmpeg from the firmware.
+The object linked into each library (`a30compat.o` in `Dockerfile.a30`)
+removes the `fcntl64@GLIBC_2.28` and `exp2f/log2f/powf@GLIBC_2.27` references
+that Debian Buster's headers would otherwise add; the A30's glibc is 2.23.
+SDL2 comes from the device.
+
+FFmpeg is configured with `--disable-neon`: its 2.4 NEON H.264 assembly
+faults on the A30's sun8i Cortex-A7 during `avformat_find_stream_info` (a
+wild `0x80808080` pointer). The C, ARMv6 and VFP paths work. The player
+itself still uses NEON, and `video_sw.c` uses three decoder threads because
+the A30 reports four cores online.
+
 ## Tests
 
 - `make test`: the SubRip parser (BOM, CRLF, markup, overlapping and unsorted cues, missing blank

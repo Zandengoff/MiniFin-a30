@@ -143,7 +143,7 @@ func (p *detailPage) subChoices(a *app) []subChoice {
 	}
 	for _, s := range streamsOf(p.it, "Subtitle") {
 		name := streamName(s)
-		if !s.IsTextSubtitleStream && !textSubtitles[strings.ToLower(s.Codec)] {
+		if !isTextSubtitle(s) {
 			name += " (burned in)"
 		}
 		out = append(out, subChoice{s.Index, name})
@@ -151,8 +151,15 @@ func (p *detailPage) subChoices(a *app) []subChoice {
 	return out
 }
 
-// tracks are the audio and subtitle indexes to play with.
+// tracks are the audio and subtitle indexes to play with. A finished
+// download keeps the choices it was made with, so opening its page again
+// offers the same audio and subtitle unless the user changes them.
 func (p *detailPage) tracks(a *app) (int, int) {
+	if p.audio == nil && p.sub == nil {
+		if dl, ok := a.dl.Get(p.it.ID); ok && dl.State == dlDone && dl.TracksSet {
+			return dl.Audio, dl.Sub
+		}
+	}
 	return pickStreams(p.it, p.audio, p.sub, a.cfg.Subtitles)
 }
 
@@ -386,7 +393,8 @@ func (p *detailPage) download(a *app) {
 		if ok {
 			a.dl.Remove(dl.ID)
 		}
-		if err := a.dl.Add(p.it); err != nil {
+		audio, sub := p.tracks(a)
+		if err := a.dl.Add(p.it, audio, sub); err != nil {
 			a.scr.Notice(a.input, "Can't download it", errText(err))
 		}
 	case dl.State == dlDone:

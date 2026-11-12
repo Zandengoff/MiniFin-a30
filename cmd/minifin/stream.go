@@ -45,6 +45,12 @@ var textSubtitles = map[string]bool{
 	"mov_text": true, "text": true, "ttml": true, "smi": true, "sami": true,
 }
 
+// isTextSubtitle reports whether ms is a text track the player can draw
+// from an SRT file. Anything else (PGS, VobSub, DVB) has to be burned in.
+func isTextSubtitle(ms MediaStream) bool {
+	return ms.IsTextSubtitleStream || textSubtitles[strings.ToLower(ms.Codec)]
+}
+
 // deviceProfile describes the device to the server, so PlaybackInfo picks
 // a transcode it can play. External text subtitles only when the player
 // draws them (minifin-player does; ffplay can't), else every subtitle is
@@ -194,13 +200,30 @@ func (c *Client) Plan(it Item, start float64, audio, sub, kbps int, externalSubs
 	if raw == "" {
 		raw = "/Videos/" + url.PathEscape(it.ID) + "/stream.ts"
 	}
-	// A text subtitle the server delivers on the side: the player gets it
-	// as an SRT file. Any other is burned into the picture.
-	if sub >= 0 && externalSubs && src != nil {
-		for _, ms := range src.MediaStreams {
-			if ms.Type == "Subtitle" && ms.Index == sub && strings.EqualFold(ms.DeliveryMethod, "External") {
-				p.SubURL = c.subtitleURL(it.ID, p.MediaSourceID, sub)
+	// A text subtitle always goes to the player on the side: it draws it
+	// and Y can toggle it. Do not leave the server to burn it in just
+	// because it chose Method=Encode; the picked track is text, so its
+	// SRT endpoint works. Image subtitles still have to be burned in.
+	if sub >= 0 && externalSubs {
+		text := false
+		if src != nil {
+			for _, ms := range src.MediaStreams {
+				if ms.Type == "Subtitle" && ms.Index == sub && isTextSubtitle(ms) {
+					text = true
+					break
+				}
 			}
+		}
+		if !text {
+			for _, ms := range streamsOf(it, "Subtitle") {
+				if ms.Index == sub && isTextSubtitle(ms) {
+					text = true
+					break
+				}
+			}
+		}
+		if text {
+			p.SubURL = c.subtitleURL(it.ID, p.MediaSourceID, sub)
 		}
 	}
 	u, err := c.enforce(raw, p, kbps, sub >= 0 && p.SubURL == "")

@@ -128,7 +128,7 @@ func TestScreens(t *testing.T) {
 
 	// downloads, in every state
 	go a.dl.Run()
-	a.dl.Add(shortItem())
+	a.dl.Add(shortItem(), -1, -1)
 	waitState(t, a.dl, "m3", dlDone)
 	a.dl.Stop() // the states below stay as set
 	a.dl.mu.Lock()
