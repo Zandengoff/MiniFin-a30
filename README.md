@@ -24,6 +24,10 @@ server setup, usage, screenshots and releases, see the main project:
 > Jellyfin project, Miyoo, or the upstream MiniFin maintainers. If you are not
 > comfortable with AI-generated code, use the upstream project instead.
 
+> [!NOTE]
+> This port has only been tested with **spruceOS**. Other A30 operating systems
+> are untested and unsupported.
+
 ## What this is
 
 - A port of [MiniFin](https://github.com/zakijss/MiniFin) to the **Miyoo A30**
