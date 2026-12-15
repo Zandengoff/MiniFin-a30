@@ -1,12 +1,11 @@
 # MiniFin — Miyoo A30
 
 A Miyoo A30 port of [MiniFin](https://github.com/zakijss/MiniFin), an
-unofficial [Jellyfin](https://jellyfin.org) client for movies and shows on
-Miyoo handhelds. MiniFin is part of [MiniDeck](https://github.com/zakijss/MiniDeck);
-music stays in [MiniTape](https://github.com/zakijss/MiniTape).
+unofficial [Jellyfin](https://jellyfin.org) client for movies and shows.
 
-This repository is the A30 fork. The upstream project, its documentation and
-its releases live here: **https://github.com/zakijss/MiniFin**
+This repository is the **A30 port only**. For the app's full feature list,
+server setup, usage, screenshots and releases, see the main project:
+**[zakijss/MiniFin](https://github.com/zakijss/MiniFin)**.
 
 > [!IMPORTANT]
 > **AI Disclosure — this is a heavily AI-assisted fork.**
@@ -27,12 +26,17 @@ its releases live here: **https://github.com/zakijss/MiniFin**
 
 ## What this is
 
-- A port of MiniFin to the **Miyoo A30** (Allwinner A33 ARMv7, 480×640
-  portrait panel, glibc 2.23 / Linux 3.4, spruceOS).
-- An unofficial Jellyfin client for movies and shows: it browses your
-  libraries, streams transcoded video, and keeps downloads for offline use.
-- Uses MiniFin's own player, **minifin-player**, with optional Cedar hardware
-  H.264 decoding and a libavcodec software fallback.
+- A port of [MiniFin](https://github.com/zakijss/MiniFin) to the **Miyoo A30**
+  (Allwinner A33 ARMv7, 480×640 portrait panel, glibc 2.23 / Linux 3.4,
+  spruceOS).
+- **Hardware video decoding:** `minifin-player` decodes H.264 with the A30's
+  Allwinner **Cedar VE** hardware decoder through `/dev/cedar_dev` when
+  available, and falls back to libavcodec (statically linked FFmpeg 7.1.1) on
+  the CPU if the Cedar libraries or driver are unavailable.
+- The 640×480 logical UI and video frame are rotated 90° counter-clockwise
+  onto the A30's 480×640 portrait framebuffer.
+- Sound plays through SDL2's ALSA backend, with USB DAC detection and mixer
+  volume control.
 - The Mini/Onion build is left intact: A30-specific code is behind the `a30`
   build tag and `MINIFIN_A30`; the player backends live in separate A30
   source files.
@@ -43,33 +47,25 @@ its releases live here: **https://github.com/zakijss/MiniFin**
 
 ## A30 port features
 
-- Finds your server without typing: servers on the Wi-Fi answer Jellyfin's
-  discovery broadcast, and MiniFin asks each device on your tailnet (through
-  [MiniScale](https://github.com/zakijss/MiniScale) when it is running).
-  Quick Connect signs in with a six-digit code; a user name and password work
-  too. Only the sign-in token is kept, sealed with the device key.
-- Home rails for Continue Watching, Next Up, Recently Added and your
-  libraries; libraries open as a poster grid that only fetches posters near
-  the selection.
-- Streams from Jellyfin as H.264 at up to 640×480 and 30 fps with AAC stereo.
-  Seeking starts a new transcode at the target and stops the old one.
-  Streaming quality is selectable in Settings.
-- Continue Watching stays in step with the server, the next episode starts
-  after a countdown, and downloads keep videos on the card for offline
-  viewing with interrupted downloads resumable and offline positions synced
-  when the server answers again.
-- **minifin-player** decodes H.264 with the A30's Allwinner Cedar VE decoder
-  when available and falls back to libavcodec (statically linked FFmpeg 7.1)
-  on the CPU. **Settings → Decoding** switches between Hardware (Cedar VE) and
-  Software (libavcodec).
-- The 640×480 logical screen is rotated 90° counter-clockwise onto the A30's
-  480×640 portrait framebuffer, in both the Go UI and the player.
-- Audio plays through SDL2's ALSA backend; the launcher detects an attached
-  USB DAC, routes audio to it and lets the player's volume keys drive its
-  mixer (see [`docs/USB-AUDIO.md`](docs/USB-AUDIO.md)).
-- The launcher brings up `lo` for the local video relay, uses spruceOS's
-  timezone and switches the A30 stick daemon to d-pad mode while MiniFin runs.
-- Appearance and themes are shared with the other MiniDeck apps.
+- **Cedar VE hardware H.264 decoding** with automatic libavcodec fallback.
+  **Settings → Decoding** switches between Hardware (Cedar VE) and Software
+  (libavcodec); `MINIFIN_DECODER=sw` forces software and
+  `MINIFIN_DECODER=cedar` selects the Cedar path when available.
+- CedarX decoder libraries (`libvdecoder`, `libVE`, `libvideoengine`,
+  `libawh264`) bundled in `MiniFin/lib/`; the static player links FFmpeg 7.1.1
+  itself, so no FFmpeg shared libraries are needed on the card.
+- Portrait display output for both the Go UI and `minifin-player` directly to
+  `/dev/fb0`, including OSD and video scaling.
+- SDL2/ALSA audio, with the launcher routing to an attached USB DAC and the
+  player's Up/Down keys driving the DAC mixer.
+- A30 pad lookup on whichever evdev node carries the buttons, spruceOS timezone
+  handling, `lo` setup for the local video relay, MiniScale proxy defaults
+  and stick-daemon d-pad mode while running.
+- A30PORTS packaging with launcher, bundled device `README.txt`, licences and
+  `BUILD.txt`.
+
+For the app's browsing, streaming, downloads, Quick Connect, themes and other
+features, see the [main project README](https://github.com/zakijss/MiniFin#readme).
 
 ## Install
 
@@ -80,9 +76,6 @@ its releases live here: **https://github.com/zakijss/MiniFin**
 | Device | Miyoo A30 running spruceOS, with Wi-Fi |
 | Server | Jellyfin 10.9 or later, allowed to transcode video |
 | Card | SD card with `/mnt/SDCARD/Roms/A30PORTS/` |
-
-Jellyfin is asked for H.264 at up to 640×480 and 30 fps with AAC stereo. Other
-devices and firmwares are not supported.
 
 1. Download `MiniFin-A30.zip` from this repository's
    [Releases](https://github.com/Zandengoff/MiniFin-a30/releases).
@@ -110,7 +103,7 @@ A30PORTS/
 
 Settings, downloads and logs stay in `MiniFin/`; the last run is
 `minifin.log` (the previous one is `minifin.log.old`). The bundled
-`README.txt` carries the full on-device instructions.
+`README.txt` carries the on-device instructions.
 
 ## Controls
 
@@ -128,19 +121,17 @@ Settings, downloads and logs stay in `MiniFin/`; the last run is
 | Settings on Home; keep the overlay up (player) | Start |
 | Quit MiniFin; stop a video | Menu |
 
-In the player, video plays in `minifin-player`. The A30 has no Onion `ffplay`
-or `ffplay` fallback; Settings hides the video-player choice and offers the
-decoder choice instead. `MINIFIN_DECODER=sw` forces software decoding;
-`MINIFIN_DECODER=cedar` selects the Cedar path, which still falls back to
-software if the decoder or driver is unavailable.
+The A30 has no Onion `ffplay` fallback; Settings hides the video-player
+choice and offers the decoder choice instead. See the
+[main project README](https://github.com/zakijss/MiniFin#readme) for the full
+app documentation.
 
 ## Build from source
 
-The A30 build uses Docker. The Go app is built with the `golang` image; the
-player is cross-compiled by `player/Dockerfile.a30-static`, which starts from
-the shared `a30-toolchain:latest` image (GCC 13.3 ARM hard-float toolchain,
-A30 root filesystem and SDL2 2.26.1) and builds a minimal static FFmpeg 7.1.1
-(H.264/AAC decode) for it.
+The A30 build uses Docker: the Go app is built with the `golang` image and the
+player is cross-compiled by `player/Dockerfile.a30-static` on the shared
+`a30-toolchain:latest` image (GCC 13.3 ARM hard-float toolchain, A30 root
+filesystem, SDL2 2.26.1) with a minimal static FFmpeg 7.1.1.
 
 ```sh
 ./port/miyooa30/build.sh        # or: make a30
@@ -148,10 +139,6 @@ A30 root filesystem and SDL2 2.26.1) and builds a minimal static FFmpeg 7.1.1
 VERSION=1.0.3 ./port/miyooa30/build.sh
 A30_HOST=spruce@192.168.0.119 ./port/miyooa30/deploy.sh   # optional: copy to device
 ```
-
-The build writes the A30PORTS archive, `dist/a30/` and `BUILD.txt`; build
-outputs and `*.zip` are git-ignored. `player/cedar/` holds the optional
-CedarX headers and libraries packaged into `MiniFin/lib`.
 
 Full requirements, layout and troubleshooting:
 [`port/miyooa30/README.md`](port/miyooa30/README.md)
@@ -168,20 +155,19 @@ The upstream Go build and tests still apply (`make check`, `make test`,
 - The Cedar hardware decoder is optional and uses the vendor kernel's
   `/dev/cedar_dev` interface. If it cannot be opened, playback falls back to
   libavcodec on the CPU, which uses more of the A30's limited CPU.
-- The A30 has no Onion `ffplay`. MiniFin's player is `minifin-player`; there
-  is no alternate player on the device.
+- The A30 has no Onion `ffplay`; MiniFin's player is `minifin-player`.
 - A Jellyfin 10.9+ server with transcoding enabled is required; MiniFin asks
   for H.264 up to 640×480 at 30 fps and AAC stereo.
 - USB audio needs the A30's USB-C port in host mode (a boot-config change)
   and a self-powered DAC, because the port does not supply 5 V. See
   [`docs/USB-AUDIO.md`](docs/USB-AUDIO.md).
-- Only the Miyoo A30 on spruceOS is supported by this fork; other devices and
-  firmwares are not.
+- Only the Miyoo A30 on spruceOS is supported by this fork.
 
-## Upstream and credits
+## Main project and credits
 
-- [zakijss/MiniFin](https://github.com/zakijss/MiniFin) — upstream Jellyfin
-  client for Miyoo handhelds
+- **[zakijss/MiniFin](https://github.com/zakijss/MiniFin)** — the main
+  project: Jellyfin client for Miyoo handhelds, full documentation, issues and
+  releases. This fork is based on it; all app credits belong there.
 - [zakijss/MiniDeck](https://github.com/zakijss/MiniDeck) — interface, themes
   and networking library (the A30 fork is vendored at `third_party/minideck`)
 - [zakijss/MiniScale](https://github.com/zakijss/MiniScale) — optional
