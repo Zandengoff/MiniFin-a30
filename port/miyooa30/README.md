@@ -23,7 +23,6 @@ All paths are relative to the repository root.
 | `player/Dockerfile.a30` | older shared FFmpeg 2.4.14 player toolchain, kept for the legacy player build |
 | `player/cedar/` | Allwinner CedarX headers and optional hardware decoder libraries |
 | `docs/A30.md` | technical notes and verified results |
-| `docs/USB-AUDIO.md` | USB DAC setup and the USB-C host-mode boot-config change |
 
 ## 1. Get the build images
 
@@ -103,8 +102,7 @@ Launch it from **Games → Ports**. The launcher (`MiniFin.sh`) sets
 (`MINIDECK_DEVKEY`), MiniScale's local proxy addresses, and brings up `lo`
 for MiniFin's video relay. It also copies spruceOS's timezone from
 `shared-system.json`, switches the stick daemon to d-pad mode while the app
-runs, rotates the log at 64 KB, and detects an attached USB DAC (see
-[`docs/USB-AUDIO.md`](../../docs/USB-AUDIO.md)).
+runs, and rotates the log at 64 KB.
 
 `MiniFin/lib/` carries the optional Cedar hardware decoder libraries. The
 static player links FFmpeg 7.1 itself, so no FFmpeg shared libraries are

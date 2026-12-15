@@ -34,29 +34,6 @@ if [ -f "$SPRUCE_SHARED" ]; then
 fi
 export LD_LIBRARY_PATH="/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib:$GAME_DIR/lib:$LD_LIBRARY_PATH"
 export SDL_AUDIODRIVER=alsa
-# Route to a USB DAC when one is attached. The A30's USB-C port runs in host
-# mode, so a self-powered DAC shows up as an extra ALSA card. Fall back to the
-# internal codec when no DAC is present.
-USB_CARD=$(awk '/USB-Audio/ { print $1; exit }' /proc/asound/cards 2>/dev/null)
-USB_CTL=
-if [ -n "$USB_CARD" ]; then
-    export AUDIODEV="plughw:${USB_CARD},0"
-    export MINIFIN_VOLUME=100
-    for ctl in PCM Master Speaker Headphone; do
-        if amixer -c "$USB_CARD" sset "$ctl" 50% unmute >/dev/null 2>&1; then
-            USB_CTL=$ctl
-            break
-        fi
-    done
-    export MINIFIN_USB_CARD="$USB_CARD"
-    export MINIFIN_USB_CTL="${USB_CTL:-PCM}"
-    # Fallback for SDL builds that ignore AUDIODEV; scoped to MiniFin's HOME.
-    printf 'pcm.!default {\n    type plug\n    slave.pcm "hw:%s,0"\n}\n' "$USB_CARD" > "$GAME_DIR/.asoundrc"
-    echo "audio: USB card ${USB_CARD}, mixer 50%" >> minifin.log
-else
-    unset AUDIODEV MINIFIN_USB_CARD MINIFIN_USB_CTL
-    rm -f "$GAME_DIR/.asoundrc"
-fi
 # the A30 stick daemon: d-pad mode while the app runs
 killall -q -USR2 joystickinput 2>/dev/null
 # Keep the log small: start afresh once it passes 64 KB.

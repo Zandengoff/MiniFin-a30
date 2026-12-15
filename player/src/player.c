@@ -889,79 +889,6 @@ static int sysvol_from_text(const char *buf, int *out)
     return 0;
 }
 
-static int usb_card(char *out, size_t n)
-{
-    const char *c = getenv("MINIFIN_USB_CARD");
-    if (!c || !*c) return 0;
-    snprintf(out, n, "%s", c);
-    return 1;
-}
-
-static const char *usb_ctl(void)
-{
-    const char *c = getenv("MINIFIN_USB_CTL");
-    return (c && *c) ? c : "PCM";
-}
-
-/* Read the USB DAC's mixer value and the control's maximum. */
-static int sysvol_usb_query(int *raw, int *max)
-{
-    char card[16], cmd[220];
-    if (!usb_card(card, sizeof card)) return -1;
-    snprintf(cmd, sizeof cmd,
-             "/usr/bin/amixer -c %s sget '%s' 2>/dev/null", card, usb_ctl());
-    FILE *f = popen(cmd, "r");
-    if (!f) return -1;
-    char line[256];
-    int r = -1, m = -1;
-    while (fgets(line, sizeof line, f)) {
-        char *lp = strstr(line, "Limits: Playback 0 - ");
-        if (m < 0 && lp) m = atoi(lp + 21);
-        if (r < 0 && (strstr(line, "Mono:") || strstr(line, "Left:"))) {
-            char *p = strstr(line, "Playback ");
-            if (p) p += 9;
-            else if ((p = strchr(line, ':')) != NULL) p++;
-            if (p) {
-                while (*p == ' ' || *p == '\t') p++;
-                if (*p >= '0' && *p <= '9') r = atoi(p);
-            }
-        }
-    }
-    pclose(f);
-    if (r < 0 || m <= 0) return -1;
-    *raw = r;
-    *max = m;
-    return 0;
-}
-
-static int sysvol_usb_level(void)
-{
-    int raw, max;
-    if (sysvol_usb_query(&raw, &max) != 0) return -1;
-    int v = (raw * 20 + max / 2) / max;
-    if (v < 0) v = 0;
-    if (v > 20) v = 20;
-    return v;
-}
-
-static int sysvol_usb_step(int up)
-{
-    int raw, max;
-    char card[16], cmd[220];
-    if (!usb_card(card, sizeof card)) return -1;
-    if (sysvol_usb_query(&raw, &max) != 0) return -1;
-    int level = (raw * 20 + max / 2) / max;
-    level += up ? 1 : -1;
-    if (level < 0) level = 0;
-    if (level > 20) level = 20;
-    int nraw = level * max / 20;
-    snprintf(cmd, sizeof cmd,
-             "/usr/bin/amixer -c %s sset '%s' %d >/dev/null 2>&1",
-             card, usb_ctl(), nraw);
-    if (system(cmd) != 0) return -1;
-    return level;
-}
-
 static int sysvol_alsa(void)
 {
     FILE *f = popen("/usr/bin/amixer sget 'Soft Volume Master' 2>/dev/null", "r");
@@ -986,8 +913,6 @@ static int sysvol_alsa(void)
 
 static int sysvol_direct(void)
 {
-    char card[16];
-    if (usb_card(card, sizeof card)) return sysvol_usb_level();
     FILE *f = fopen(SYSVOL_PATH, "r");
     if (!f) return sysvol_alsa();
     char buf[2048];
@@ -1010,13 +935,6 @@ static int sysvol_read(void)
 
 static int sysvol_step(int up)
 {
-    char card[16];
-    if (usb_card(card, sizeof card)) {
-        int v = sysvol_usb_step(up);
-        sysvol_at = 0;
-        if (v >= 0) sysvol_value = v;
-        return v;
-    }
     /* Let spruce's own helper write .vol and the ALSA level: the player
      * must not be a second writer of the shared settings file. */
     char cmd[220];
