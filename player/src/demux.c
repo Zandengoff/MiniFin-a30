@@ -27,12 +27,17 @@ void pq_init(PacketQueue *q)
 void pq_put(PacketQueue *q, AVPacket *pkt, int serial)
 {
     PktNode *n = malloc(sizeof *n);
-    if (!n || av_dup_packet(pkt) < 0) {
-        free(n);
-        av_free_packet(pkt);
+    if (!n) {
+        av_packet_unref(pkt);
         return;
     }
-    n->pkt = *pkt;
+    memset(&n->pkt, 0, sizeof n->pkt);
+    if (av_packet_ref(&n->pkt, pkt) < 0) {
+        free(n);
+        av_packet_unref(pkt);
+        return;
+    }
+    av_packet_unref(pkt);
     n->serial = serial;
     n->next = NULL;
     pthread_mutex_lock(&q->m);
@@ -40,7 +45,7 @@ void pq_put(PacketQueue *q, AVPacket *pkt, int serial)
     else q->head = n;
     q->tail = n;
     q->n++;
-    q->bytes += pkt->size;
+    q->bytes += n->pkt.size;
     pthread_cond_signal(&q->c);
     pthread_mutex_unlock(&q->m);
 }
@@ -79,7 +84,7 @@ void pq_flush(PacketQueue *q)
     while (q->head) {
         PktNode *n = q->head;
         q->head = n->next;
-        av_free_packet(&n->pkt);
+        av_packet_unref(&n->pkt);
         free(n);
     }
     q->tail = NULL;
@@ -146,7 +151,7 @@ static double env_num(const char *name, double def)
 }
 
 /* Opens url into d->fc and finds the streams. 0 or an AVERROR. */
-static int open_input(Demux *d, const char *url, AVInputFormat *fmt, char *err, int errlen)
+static int open_input(Demux *d, const char *url, const AVInputFormat *fmt, char *err, int errlen)
 {
     AVFormatContext *fc = avformat_alloc_context();
     AVDictionary *opts = NULL;
@@ -202,7 +207,6 @@ Demux *demux_open(const char *url, double start, int (*interrupt)(void), char *e
     d->base = start;
     pq_init(&d->info.vq);
     pq_init(&d->info.aq);
-    av_register_all();
     avformat_network_init();
     if (!d->url || open_input(d, url, NULL, err, errlen) < 0) {
         pq_destroy(&d->info.vq);
@@ -219,16 +223,16 @@ Demux *demux_open(const char *url, double start, int (*interrupt)(void), char *e
         AVRational sar = av_guess_sample_aspect_ratio(fc, st, NULL);
         AVRational fr = st->avg_frame_rate.num ? st->avg_frame_rate : st->r_frame_rate;
         i->has_video = 1;
-        i->vcodec = st->codec->codec_id;
-        i->width = st->codec->width;
-        i->height = st->codec->height;
+        i->vcodec = st->codecpar->codec_id;
+        i->width = st->codecpar->width;
+        i->height = st->codecpar->height;
         i->sar = sar.num && sar.den ? av_q2d(sar) : 1;
         i->fps = fr.num && fr.den ? av_q2d(fr) : 0;
         if (i->fps > 120) i->fps = 0;
     }
     if (d->aidx >= 0) {
         i->has_audio = 1;
-        i->acodec = fc->streams[d->aidx]->codec->codec_id;
+        i->acodec = fc->streams[d->aidx]->codecpar->codec_id;
     }
     if (fc->duration != AV_NOPTS_VALUE && fc->duration > 0) i->duration = start + fc->duration / (double)AV_TIME_BASE;
     plog("demux: %s, %u streams, video %d (%dx%d %.2f fps) audio %d, first ts %.3f, ends at %.1f, %s", fc->iformat->name,
@@ -246,8 +250,8 @@ AVCodecContext *demux_codec_copy(Demux *d, int video)
     if (idx < 0) return NULL;
     c = avcodec_alloc_context3(NULL);
     if (!c) return NULL;
-    if (avcodec_copy_context(c, d->fc->streams[idx]->codec) < 0) {
-        av_free(c);
+    if (avcodec_parameters_to_context(c, d->fc->streams[idx]->codecpar) < 0) {
+        avcodec_free_context(&c);
         return NULL;
     }
     c->pkt_timebase = (AVRational){ 1, 1000000 };
@@ -275,7 +279,7 @@ static int read_packet(Demux *d, AVPacket *pkt)
         d->read_since = 0;
         if (r < 0) return r;
         if (pkt->stream_index == d->vidx || pkt->stream_index == d->aidx) return 0;
-        av_free_packet(pkt);
+        av_packet_unref(pkt);
     }
 }
 
@@ -444,9 +448,10 @@ void *demux_thread(void *arg)
             usleep(10000);
             continue;
         }
-        AVPacket pkt;
+        AVPacket pkt = { 0 };
         int r = read_packet(d, &pkt);
         if (r < 0) {
+            av_packet_unref(&pkt);
             pthread_mutex_lock(&d->m);
             if (d->stop || (d->interrupt && d->interrupt())) {
                 pthread_mutex_unlock(&d->m);

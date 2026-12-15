@@ -29,12 +29,19 @@ A30_B       := $(B)/a30
 A30_FFMPEG  ?= /opt/ffmpeg-a30
 A30_SDL_INC ?= /workspace/SDL2-2.26.1/include
 A30_SDL_LIB ?= /workspace/miyooa30/usr/miyoo/lib
+
+# Static FFmpeg 7.x variant.  The player is linked against the static
+# libav* archives, so MiniFin/lib is not needed on the card.
+A30_STATIC_IMAGE  ?= minifin-player-a30-static
+A30_STATIC_B      := $(B)/a30-static
+A30_STATIC_FFMPEG ?= /opt/ffmpeg-a30-static
+A30_STATIC_SRCS    = $(A30_SRCS) src/video_cedar.c src/ffmpeg_a30_stubs.c src/a30compat.c
 A30_SRCS    := $(filter-out src/display.c src/audio.c src/video_hw.c,$(PLAYER_SRCS)) \
                src/display_a30.c src/audio_a30.c src/video_hw_a30.c
 A30_CFLAGS  := -std=gnu99 -O2 -g -Wall -Wextra -Wno-unused-parameter -Wno-deprecated-declarations \
                -Wno-missing-field-initializers -D_GNU_SOURCE -D_FILE_OFFSET_BITS=64 -DMINIFIN_A30 \
                -mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -ffunction-sections -fdata-sections \
-               -I$(A30_SDL_INC) -I$(A30_FFMPEG)/include -Isrc
+               -I$(A30_SDL_INC) -I$(A30_FFMPEG)/include -I$(CURDIR)/cedar/include -Isrc
 A30_FFLIBS  := -lavformat -lavcodec -lswresample -lswscale -lavutil
 A30_LDFLAGS := -L$(A30_FFMPEG)/lib -L$(A30_SDL_LIB) -Wl,-rpath-link,$(A30_FFMPEG)/lib \
                -Wl,-rpath-link,$(A30_SDL_LIB) -Wl,--allow-shlib-undefined -Wl,--gc-sections \
@@ -53,7 +60,7 @@ ARM_LDFLAGS := -L$(SYSROOT)/lib -Wl,-rpath-link,$(SYSROOT)/lib -Wl,--allow-shlib
 ARM_LIBS    := -lavformat -lavcodec -lswresample -lswscale -lavutil \
                -lmi_sys -lmi_vdec -lmi_divp -lmi_gfx -lmi_common -ldl -lpthread -lm
 
-.PHONY: all cross deps docker image test a30 a30-image cross-a30 clean
+.PHONY: all cross deps docker image test a30 a30-image cross-a30 a30-static a30-static-image cross-a30-static clean
 all: test
 
 deps:
@@ -90,6 +97,34 @@ cross-a30: $(A30_B)/minifin-player
 $(A30_B)/minifin-player: $(A30_SRCS) $(PLAYER_HDRS) Makefile Dockerfile.a30
 	@mkdir -p $(A30_B)
 	$(CROSS)gcc $(A30_CFLAGS) $(A30_SRCS) -o $@.debug $(A30_LDFLAGS) $(A30_LIBS)
+	$(CROSS)strip -o $@ $@.debug
+
+# Static FFmpeg 7.x build for the A30.  No MiniFin/lib on the card.
+a30-static-image:
+	docker build -t $(A30_STATIC_IMAGE) -f Dockerfile.a30-static .
+
+a30-static: a30-static-image
+	docker run --rm --user "$$(id -u):$$(id -g)" -e HOME=/tmp \
+	    -v "$(CURDIR):/src" -w /src $(A30_STATIC_IMAGE) \
+	    sh -c 'make cross-a30-static'
+
+cross-a30-static: $(A30_STATIC_B)/minifin-player
+
+$(A30_STATIC_B)/minifin-player: $(A30_STATIC_SRCS) $(PLAYER_HDRS) Makefile Dockerfile.a30-static
+	@mkdir -p $(A30_STATIC_B)
+	$(CROSS)gcc $(A30_CFLAGS) \
+	    -I$(A30_STATIC_FFMPEG)/include \
+	    $(A30_STATIC_SRCS) -o $@.debug \
+	    -L$(A30_STATIC_FFMPEG)/lib -L$(A30_SDL_LIB) -L$(CURDIR)/cedar/lib \
+	    -Wl,-rpath-link,$(A30_STATIC_FFMPEG)/lib \
+	    -Wl,-rpath-link,$(A30_SDL_LIB) \
+	    -Wl,-rpath-link,$(CURDIR)/cedar/lib \
+	    -Wl,--allow-shlib-undefined -Wl,--gc-sections \
+	    -Wl,--disable-new-dtags -Wl,-rpath,'$$ORIGIN/lib:/usr/miyoo/lib:/usr/miyoo/lib/sdl2' \
+	    -Wl,--start-group -lavformat -lavcodec -lswresample -lswscale -lavutil -Wl,--end-group \
+	    -lvdecoder -lvideoengine -lVE \
+	    -lSDL2 -lpthread -lm -ldl \
+	    -Wl,-Bstatic -latomic -Wl,-Bdynamic
 	$(CROSS)strip -o $@ $@.debug
 
 # Host tests: the parts with no device dependency.

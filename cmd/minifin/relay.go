@@ -243,6 +243,11 @@ func (r *relay) proxy(w http.ResponseWriter, req *http.Request, upstream string)
 		stall.Reset(r.stall)
 		got, rerr := resp.Body.Read(buf)
 		if got > 0 {
+			// Writing to the local player can block while it is paused.
+			// That is not a server stall: stop the timer while the player
+			// catches up, or a pause longer than relayStall kills the
+			// transcode and the video stops a few seconds after resuming.
+			stall.Stop()
 			if _, werr := w.Write(buf[:got]); werr != nil {
 				return // the player went away
 			}

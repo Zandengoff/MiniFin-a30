@@ -3,22 +3,62 @@
 
 #include <libswscale/swscale.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "demux.h"
 #include "log.h"
 
+#define SWQ 8
+
 struct SwDec {
     AVCodecContext *c;
     AVFrame *f;
+    AVFrame *q[SWQ];
+    int qh, qn;
+    AVPacket pending;
+    int has_pending;
+    int eof_sent, eof;
     struct SwsContext *sws;
     int skip;
 };
 
+static int send_pending(SwDec *s)
+{
+    if (!s->has_pending) return 0;
+    int r = avcodec_send_packet(s->c, &s->pending);
+    if (r == 0) {
+        av_packet_unref(&s->pending);
+        s->has_pending = 0;
+        return 0;
+    }
+    if (r == AVERROR(EAGAIN)) return 1;
+    return r;
+}
+
+static int receive_frames(SwDec *s)
+{
+    while (s->qn < SWQ) {
+        AVFrame *dst = s->q[(s->qh + s->qn) % SWQ];
+        av_frame_unref(dst);
+        int r = avcodec_receive_frame(s->c, dst);
+        if (r == 0) {
+            s->qn++;
+            continue;
+        }
+        if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) {
+            if (r == AVERROR_EOF) s->eof = 1;
+            return 0;
+        }
+        return r;
+    }
+    return 0;
+}
+
 SwDec *swdec_open(AVCodecContext *ctx)
 {
     SwDec *s;
-    AVCodec *codec;
+    const AVCodec *codec;
     AVDictionary *o = NULL;
     if (!ctx) return NULL;
     codec = avcodec_find_decoder(ctx->codec_id);
@@ -31,42 +71,78 @@ SwDec *swdec_open(AVCodecContext *ctx)
     if (threads > 3) threads = 3;
     ctx->thread_count = threads;
     ctx->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
-    ctx->flags2 |= CODEC_FLAG2_FAST;
+    ctx->flags2 |= AV_CODEC_FLAG2_FAST;
     if (avcodec_open2(ctx, codec, &o) < 0) goto fail;
     s->c = ctx;
     s->f = av_frame_alloc();
+    if (!s->f) goto fail;
+    for (int i = 0; i < SWQ; i++) {
+        s->q[i] = av_frame_alloc();
+        if (!s->q[i]) goto fail;
+    }
+    memset(&s->pending, 0, sizeof s->pending);
     plog("swdec: %s, %d threads", codec->name, ctx->thread_count);
     return s;
 fail:
     plog("swdec: cannot open the decoder");
-    avcodec_close(ctx);
-    av_free(ctx);
-    free(s);
+    if (s) {
+        for (int i = 0; i < SWQ; i++) av_frame_free(&s->q[i]);
+        av_frame_free(&s->f);
+        free(s);
+    }
+    avcodec_free_context(&ctx);
     return NULL;
+}
+
+int swdec_pending(SwDec *s)
+{
+    return s && (s->qn > 0 || s->has_pending);
 }
 
 int swdec_decode(SwDec *s, AVPacket *pkt, AVFrame **out)
 {
-    AVPacket empty;
-    int got = 0, r;
-    if (!pkt) {
-        av_init_packet(&empty);
-        empty.data = NULL;
-        empty.size = 0;
-        pkt = &empty;
+    if (!s) return -1;
+    if (pkt) {
+        if (s->has_pending) return -1;
+        memset(&s->pending, 0, sizeof s->pending);
+        if (av_packet_ref(&s->pending, pkt) < 0) return -1;
+        s->has_pending = 1;
     }
-    av_frame_unref(s->f);
-    r = avcodec_decode_video2(s->c, s->f, &got, pkt);
+    int r = send_pending(s);
     if (r < 0) return r;
-    if (!got) return 0;
-    *out = s->f;
-    return 1;
+    r = receive_frames(s);
+    if (r < 0) return r;
+    if (s->qn > 0) {
+        *out = s->q[s->qh];
+        s->qh = (s->qh + 1) % SWQ;
+        s->qn--;
+        return 1;
+    }
+    return 0;
+}
+
+int swdec_drain(SwDec *s, AVFrame **out)
+{
+    if (!s) return -1;
+    if (!s->eof_sent) {
+        int r = avcodec_send_packet(s->c, NULL);
+        if (r == 0 || r == AVERROR_EOF) s->eof_sent = 1;
+        else if (r != AVERROR(EAGAIN)) return r;
+    }
+    int r = receive_frames(s);
+    if (r < 0) return r;
+    if (s->qn > 0) {
+        *out = s->q[s->qh];
+        s->qh = (s->qh + 1) % SWQ;
+        s->qn--;
+        return 1;
+    }
+    return 0;
 }
 
 int64_t swdec_pts(const AVFrame *f)
 {
-    int64_t t = av_frame_get_best_effort_timestamp(f);
-    if (t == AV_NOPTS_VALUE) t = f->pkt_pts;
+    int64_t t = f->best_effort_timestamp;
     return t == AV_NOPTS_VALUE ? TS_NONE : t;
 }
 
@@ -111,14 +187,24 @@ void swdec_set_skip(SwDec *s, int level)
     plog("swdec: skip level %d", level);
 }
 
-void swdec_flush(SwDec *s) { avcodec_flush_buffers(s->c); }
+void swdec_flush(SwDec *s)
+{
+    if (!s) return;
+    for (int i = 0; i < SWQ; i++) av_frame_unref(s->q[i]);
+    s->qh = s->qn = 0;
+    av_packet_unref(&s->pending);
+    s->has_pending = 0;
+    s->eof_sent = s->eof = 0;
+    avcodec_flush_buffers(s->c);
+}
 
 void swdec_close(SwDec *s)
 {
     if (!s) return;
     av_frame_free(&s->f);
+    for (int i = 0; i < SWQ; i++) av_frame_free(&s->q[i]);
+    av_packet_unref(&s->pending);
     sws_freeContext(s->sws);
-    avcodec_close(s->c);
-    av_free(s->c);
+    avcodec_free_context(&s->c);
     free(s);
 }

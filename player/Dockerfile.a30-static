@@ -1,0 +1,56 @@
+# Cross toolchain for minifin-player on the Miyoo A30 (spruceOS), statically
+# linked against a modern FFmpeg.
+#
+#   docker build -t minifin-player-a30-static -f Dockerfile.a30-static player
+#   docker run --rm -v "$PWD/player:/src" -w /src minifin-player-a30-static make cross-a30-static
+#
+# The shared 2.4.14 build in Dockerfile.a30 is kept for the old MiniFin
+# player.  This image builds FFmpeg 7.1.x static libraries (decode only) and
+# links them into minifin-player, so the package no longer needs MiniFin/lib.
+# The A30 toolchain is the same a30-toolchain image the other A30 ports use.
+FROM a30-toolchain:latest
+
+# FFmpeg's configure needs a host compiler for its build-time helpers; the
+# shared A30 toolchain image only carries the cross compiler.
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Keep the host toolchain ahead of the cross toolchain.  The base image puts
+# /opt/gcc13-a30/bin first, which makes host gcc pick the ARM "as" and fail
+# FFmpeg's host-compiler probe.
+ENV PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/opt/gcc13-a30/bin
+
+ENV CROSS=arm-linux-gnueabihf-
+ENV FFMPEG_VERSION=7.1.1
+ENV FFMPEG_PREFIX=/opt/ffmpeg-a30-static
+
+RUN set -eux; \
+    cd /tmp; \
+    wget -q "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"; \
+    tar -xf "ffmpeg-${FFMPEG_VERSION}.tar.xz"; \
+    cd "ffmpeg-${FFMPEG_VERSION}"; \
+    ./configure \
+        --prefix="$FFMPEG_PREFIX" \
+        --enable-cross-compile --cross-prefix="$CROSS" --target-os=linux \
+        --arch=arm --cpu=cortex-a7 \
+        --enable-static --disable-shared \
+        --disable-programs --disable-doc --disable-debug \
+        --disable-everything \
+        --enable-decoder=h264,aac \
+        --enable-parser=h264,aac \
+        --enable-bsf=h264_mp4toannexb \
+        --enable-demuxer=mpegts,mov \
+        --enable-protocol=file,http,tcp \
+        --enable-network \
+        --enable-swscale --enable-swresample \
+        --disable-avdevice --disable-avfilter --disable-postproc \
+        --disable-zlib --disable-bzlib --disable-lzma --disable-iconv \
+        --disable-autodetect; \
+    make -j"$(nproc)"; \
+    make install; \
+    cp COPYING.LGPLv2.1 "$FFMPEG_PREFIX/"; \
+    cd /; \
+    rm -rf "/tmp/ffmpeg-${FFMPEG_VERSION}" "/tmp/ffmpeg-${FFMPEG_VERSION}.tar.xz"
+
+WORKDIR /src

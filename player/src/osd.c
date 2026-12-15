@@ -85,9 +85,12 @@ int osd_render(Canvas *c, const OsdState *st, OsdRect *rects)
             snprintf(line, sizeof line, "%s", a);
         }
         font_draw(c, 44, y0 + 12, line, 2, WHITE, 0);
-        snprintf(line, sizeof line, "Vol %d%%%s", st->volume, st->has_subs ? (st->subs_on ? "  Subs on" : "  Subs off") : "");
+        if (st->volume_level)
+            snprintf(line, sizeof line, "Vol %d/20%s", st->volume, st->has_subs ? (st->subs_on ? "  Subs on" : "  Subs off") : "");
+        else
+            snprintf(line, sizeof line, "Vol %d%%%s", st->volume, st->has_subs ? (st->subs_on ? "  Subs on" : "  Subs off") : "");
         int lw = font_width(line, 1) * 2;
-        font_draw(c, c->w - 14 - lw, y0 + 12, line, 2, GREY, 0);
+        font_draw(c, c->w - 14 - lw, y0 + 12, line, 2, WHITE, 0);
         /* progress track */
         int tx = 14, tw = c->w - 28, ty = y0 + 44;
         canvas_fill(c, tx, ty, tw, 6, TRACK);

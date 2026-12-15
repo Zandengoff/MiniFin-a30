@@ -33,10 +33,6 @@ type Client struct {
 	userID string
 }
 
-// Device is how MiniFin names the handheld to Jellyfin (Dashboard >
-// Devices, the Quick Connect prompt).
-const Device = "Miyoo Mini Plus"
-
 // NewClient returns a client for the server at base, signed in with token
 // (empty before sign-in).
 func NewClient(base, token, userID, deviceID string) *Client {

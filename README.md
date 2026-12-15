@@ -1,56 +1,204 @@
-<p align="center"><img src="docs/hero.jpg" alt="A black Miyoo Mini Plus on a stand on a desk, showing a film's page in MiniFin, with two more Miyoos, a keyboard and a mug around it" width="100%"></p>
+# MiniFin — Miyoo A30
 
-[![CI](https://github.com/zakijss/MiniFin/actions/workflows/ci.yml/badge.svg)](https://github.com/zakijss/MiniFin/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/zakijss/MiniFin)](https://github.com/zakijss/MiniFin/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+A Miyoo A30 port of [MiniFin](https://github.com/zakijss/MiniFin), an
+unofficial [Jellyfin](https://jellyfin.org) client for movies and shows on
+Miyoo handhelds. MiniFin is part of [MiniDeck](https://github.com/zakijss/MiniDeck);
+music stays in [MiniTape](https://github.com/zakijss/MiniTape).
 
-# MiniFin
+This repository is the A30 fork. The upstream project, its documentation and
+its releases live here: **https://github.com/zakijss/MiniFin**
 
-An unofficial [Jellyfin](https://jellyfin.org) client for movies and shows on a Miyoo Mini Plus. It is part of [MiniDeck](https://github.com/zakijss/MiniDeck). Music stays in [MiniTape](https://github.com/zakijss/MiniTape).
+> [!IMPORTANT]
+> **AI Disclosure — this is a heavily AI-assisted fork.**
+>
+> The A30 platform integration, the build system and packaging, the player's
+> A30 display/audio/input/video backends and Cedar decoder path, the launcher,
+> and this documentation were produced largely with AI coding agents under
+> human direction, review, and hardware testing.
+>
+> AI-generated code can be incorrect, insecure, incomplete, or incompatible
+> with your device or setup. Treat this port as experimental. The human
+> maintainer is responsible for what is published here, but no warranty of any
+> kind is provided. Review the code before relying on it.
+>
+> This fork is **not** endorsed by, affiliated with, or supported by the
+> Jellyfin project, Miyoo, or the upstream MiniFin maintainers. If you are not
+> comfortable with AI-generated code, use the upstream project instead.
 
-<p align="center"><img src="docs/home.png" alt="MiniFin's home screen: Continue Watching, Next Up, and Recently Added showing the Matrix films" width="32%"> <img src="docs/library.png" alt="A Movies library of 14 films as a poster grid, with Akira selected and its year, length and rating below" width="32%"> <img src="docs/movie.png" alt="Excalibur's page: poster, facts, a note that it last played with minifin-player in hardware, and Play, Subtitles and Download rows" width="32%"></p>
+## What this is
 
-- Finds your server without typing: servers on the Wi-Fi answer Jellyfin's discovery broadcast, and MiniFin asks each device on your tailnet (port 8096, and HTTPS on 443, 8920 and 8084). You can still pick a tailnet device or type the address.
-- Signs in with Quick Connect: MiniFin shows a six-digit code, you approve it in Jellyfin on your phone, and you're in. A user name and password work too. Only the sign-in token is kept, sealed with the device key; the password is never stored.
-- Home has rails for Continue Watching, Next Up, Recently Added and your libraries. Libraries open as a poster grid that only fetches the posters near the selection, so a library of 20,000 opens as fast as one of 20. **L2**/**R2** jump to the previous or next letter, **Y** changes the order and **X** hides what you've watched. Shows open to their seasons and episodes; **X** on Home searches.
-- A video's page shows its facts, where you stopped, the overview (**Y** for all of it), and the audio and subtitle tracks (**Left**/**Right** change them).
-- The server transcodes every video to what the device decodes smoothly: H.264 at up to 640x480 and 30 frames a second, with AAC stereo. **Settings > Streaming quality** sets the video at 0.6, 1.2 (the default) or 2 Mbit/s, about 320 MB, 590 MB or 950 MB an hour.
-- Continue Watching stays in step: MiniFin tells the server when a video starts, every 10 seconds, on pause, after a seek and where it stops.
-- When an episode ends, the next one starts after a 10-second countdown (**A** plays it at once, **B** stops). Offline, the next downloaded episode plays.
-- Downloads keep a video on the card to watch offline: **Download** on its page, or **X** on an episode in a season. They check the free space first, and one that was interrupted goes on from where it stopped. When the server can't be reached MiniFin opens to the downloads, and positions from offline viewing go to the server the next time it answers.
+- A port of MiniFin to the **Miyoo A30** (Allwinner A33 ARMv7, 480×640
+  portrait panel, glibc 2.23 / Linux 3.4, spruceOS).
+- An unofficial Jellyfin client for movies and shows: it browses your
+  libraries, streams transcoded video, and keeps downloads for offline use.
+- Uses MiniFin's own player, **minifin-player**, with optional Cedar hardware
+  H.264 decoding and a libavcodec software fallback.
+- The Mini/Onion build is left intact: A30-specific code is behind the `a30`
+  build tag and `MINIFIN_A30`; the player backends live in separate A30
+  source files.
+- **No Jellyfin server, media, or account is included.** You supply your own
+  Jellyfin 10.9+ server with transcoding enabled.
+- Not affiliated with the Jellyfin project, Miyoo, or the upstream MiniFin
+  maintainers.
 
-## Using it
+## A30 port features
 
-The first start looks for servers and signs in. **A** opens, **B** goes back, **START** on Home opens Settings, and **MENU** quits.
-
-Videos play in minifin-player, MiniFin's own player, which decodes with the device's hardware decoder on the Mini (and with libavcodec on the A30). It can seek within a stream: the server starts a new transcode at that point and stops the old one. The video's page says which player played it last, and whether it decoded in hardware or software. Without it, or if it can't start, MiniFin uses Onion's ffplay and says so on the video's page. In minifin-player, **A** pauses, **Left**/**Right** skip 10 seconds and **L1**/**R1** a minute, **Up**/**Down** set the volume, **Y** turns subtitles on and off, **X** changes the audio track and **SELECT** the subtitles (the video picks up where it was), **R2**/**L2** go to the next or previous episode (press twice), **START** keeps the overlay up, and **B** stops. With ffplay, **A** pauses, **B** or **MENU** stops, and subtitles are drawn into the picture by the server. Picture-based subtitles (PGS, VobSub) are always drawn in by the server.
-
-Servers on your tailnet work through [MiniScale](https://github.com/zakijss/MiniScale). Settings also has the subtitle default, where downloads go (the app folder or `Videos/MiniFin` on the card), the player, clearing the cached posters, and the look of every MiniDeck app (**Appearance**).
+- Finds your server without typing: servers on the Wi-Fi answer Jellyfin's
+  discovery broadcast, and MiniFin asks each device on your tailnet (through
+  [MiniScale](https://github.com/zakijss/MiniScale) when it is running).
+  Quick Connect signs in with a six-digit code; a user name and password work
+  too. Only the sign-in token is kept, sealed with the device key.
+- Home rails for Continue Watching, Next Up, Recently Added and your
+  libraries; libraries open as a poster grid that only fetches posters near
+  the selection.
+- Streams from Jellyfin as H.264 at up to 640×480 and 30 fps with AAC stereo.
+  Seeking starts a new transcode at the target and stops the old one.
+  Streaming quality is selectable in Settings.
+- Continue Watching stays in step with the server, the next episode starts
+  after a countdown, and downloads keep videos on the card for offline
+  viewing with interrupted downloads resumable and offline positions synced
+  when the server answers again.
+- **minifin-player** decodes H.264 with the A30's Allwinner Cedar VE decoder
+  when available and falls back to libavcodec (statically linked FFmpeg 7.1)
+  on the CPU. **Settings → Decoding** switches between Hardware (Cedar VE) and
+  Software (libavcodec).
+- The 640×480 logical screen is rotated 90° counter-clockwise onto the A30's
+  480×640 portrait framebuffer, in both the Go UI and the player.
+- Audio plays through SDL2's ALSA backend; the launcher detects an attached
+  USB DAC, routes audio to it and lets the player's volume keys drive its
+  mixer (see [`docs/USB-AUDIO.md`](docs/USB-AUDIO.md)).
+- The launcher brings up `lo` for the local video relay, uses spruceOS's
+  timezone and switches the A30 stick daemon to d-pad mode while MiniFin runs.
+- Appearance and themes are shared with the other MiniDeck apps.
 
 ## Install
 
-- **MiniMart:** open [MiniMart](https://github.com/zakijss/MiniMart), then **Apps > MiniFin**. It checks the download and keeps your settings on updates.
-- **Zip:** download `minifin-VERSION.zip` from [Releases](https://github.com/zakijss/MiniFin/releases/latest), unzip it onto the root of the SD card, and restart.
+### Requirements
 
-## Requirements
+| | |
+| --- | --- |
+| Device | Miyoo A30 running spruceOS, with Wi-Fi |
+| Server | Jellyfin 10.9 or later, allowed to transcode video |
+| Card | SD card with `/mnt/SDCARD/Roms/A30PORTS/` |
 
-A Miyoo Mini Plus on Onion OS 4.4, with Wi-Fi, or a Miyoo A30 on spruceOS. A Jellyfin server, 10.9 or later (Jellyfin 12 included), that is allowed to transcode video. Other devices and firmwares aren't supported.
+Jellyfin is asked for H.264 at up to 640×480 and 30 fps with AAC stereo. Other
+devices and firmwares are not supported.
 
-## Building
+1. Download `MiniFin-A30.zip` from this repository's
+   [Releases](https://github.com/Zandengoff/MiniFin-a30/releases).
+2. Extract it into `/mnt/SDCARD/Roms/A30PORTS/`.
+3. Launch **MiniFin** from **Games → Ports**.
+4. On first start, approve the Quick Connect code on your phone or sign in
+   with a user name and password. If the server is reachable only through
+   Tailscale, WireGuard or NetBird, start MiniScale first.
 
-```sh
-make check                     # gofmt, vet, tests, scripts
-make lint                      # staticcheck
-make screens                   # every screen as a PNG, against a fake server
-make package VERSION=1.0.0     # dist/: the release zip, app.json, SHA256SUMS
-make deploy HOST=root@miyoo    # build and copy to a device over SSH
-make a30                       # build and package MiniFin-A30.zip (see a30/)
+Expected layout:
+
+```
+A30PORTS/
+  MiniFin.sh
+  README.txt
+  BUILD.txt
+  MiniFin/
+    minifin
+    minifin-player
+    version.txt
+    README.txt
+    lib/            # optional Cedar hardware decoder libraries
+    licenses/
 ```
 
-Go runs in Docker unless you pass `GO=go` (Go 1.27). The tests run against a fake Jellyfin that answers with the JSON of Jellyfin's API; nothing needs a real server. minifin-player is C and lives in `player/` (see its README); `make package` puts `player/build/minifin-player` into the zip when it has been built. The interface, themes and networking come from the [MiniDeck library](https://github.com/zakijss/MiniDeck); see its [development notes](https://github.com/zakijss/MiniDeck/blob/main/docs/DEVELOPMENT.md).
+Settings, downloads and logs stay in `MiniFin/`; the last run is
+`minifin.log` (the previous one is `minifin.log.old`). The bundled
+`README.txt` carries the full on-device instructions.
 
-The A30 build (`make a30`) uses the `miyooa30-toolchain:latest` Docker image the other A30 ports use. `player/Dockerfile.a30` adds a minimal shared FFmpeg 2.4.14, and the package puts its libraries in `MiniFin/lib/` next to the player. `a30/README.txt` is the user-facing install and controls text.
+## Controls
+
+| Action | A30 control |
+| --- | --- |
+| Open / play / pause | A |
+| Back | B |
+| Search (Home) / hide watched (library) / change audio track (player) | X |
+| Show the whole overview / change library order / subtitles (player) | Y |
+| Previous / next choice; skip 10 seconds (player) | Left / Right |
+| Skip a minute (player) | L1 / R1 |
+| Previous / next letter (library); previous / next episode (player) | L2 / R2 |
+| Move; volume (player) | Up / Down |
+| Appearance | Select |
+| Settings on Home; keep the overlay up (player) | Start |
+| Quit MiniFin; stop a video | Menu |
+
+In the player, video plays in `minifin-player`. The A30 has no Onion `ffplay`
+or `ffplay` fallback; Settings hides the video-player choice and offers the
+decoder choice instead. `MINIFIN_DECODER=sw` forces software decoding;
+`MINIFIN_DECODER=cedar` selects the Cedar path, which still falls back to
+software if the decoder or driver is unavailable.
+
+## Build from source
+
+The A30 build uses Docker. The Go app is built with the `golang` image; the
+player is cross-compiled by `player/Dockerfile.a30-static`, which starts from
+the shared `a30-toolchain:latest` image (GCC 13.3 ARM hard-float toolchain,
+A30 root filesystem and SDL2 2.26.1) and builds a minimal static FFmpeg 7.1.1
+(H.264/AAC decode) for it.
+
+```sh
+./port/miyooa30/build.sh        # or: make a30
+# -> build/a30/, dist/a30/, MiniFin-A30.zip in the repository root
+VERSION=1.0.3 ./port/miyooa30/build.sh
+A30_HOST=spruce@192.168.0.119 ./port/miyooa30/deploy.sh   # optional: copy to device
+```
+
+The build writes the A30PORTS archive, `dist/a30/` and `BUILD.txt`; build
+outputs and `*.zip` are git-ignored. `player/cedar/` holds the optional
+CedarX headers and libraries packaged into `MiniFin/lib`.
+
+Full requirements, layout and troubleshooting:
+[`port/miyooa30/README.md`](port/miyooa30/README.md)
+
+Technical notes and verified results: [`docs/A30.md`](docs/A30.md)
+
+The upstream Go build and tests still apply (`make check`, `make test`,
+`make package`); the Mini/Onion player remains in `player/`.
+
+## Known limitations
+
+- This is a work-in-progress port; expect rough edges and verify behaviour on
+  your own device.
+- The Cedar hardware decoder is optional and uses the vendor kernel's
+  `/dev/cedar_dev` interface. If it cannot be opened, playback falls back to
+  libavcodec on the CPU, which uses more of the A30's limited CPU.
+- The A30 has no Onion `ffplay`. MiniFin's player is `minifin-player`; there
+  is no alternate player on the device.
+- A Jellyfin 10.9+ server with transcoding enabled is required; MiniFin asks
+  for H.264 up to 640×480 at 30 fps and AAC stereo.
+- USB audio needs the A30's USB-C port in host mode (a boot-config change)
+  and a self-powered DAC, because the port does not supply 5 V. See
+  [`docs/USB-AUDIO.md`](docs/USB-AUDIO.md).
+- Only the Miyoo A30 on spruceOS is supported by this fork; other devices and
+  firmwares are not.
+
+## Upstream and credits
+
+- [zakijss/MiniFin](https://github.com/zakijss/MiniFin) — upstream Jellyfin
+  client for Miyoo handhelds
+- [zakijss/MiniDeck](https://github.com/zakijss/MiniDeck) — interface, themes
+  and networking library (the A30 fork is vendored at `third_party/minideck`)
+- [zakijss/MiniScale](https://github.com/zakijss/MiniScale) — optional
+  SOCKS/HTTP proxy for servers on your tailnet
+- [Jellyfin](https://jellyfin.org) — media server and HTTP API
+- [FFmpeg](https://ffmpeg.org) — H.264/AAC decoding and remuxing
+- Allwinner CedarX (`libvdecoder`, `libVE`, `libvideoengine`, `libawh264`) —
+  optional A30 hardware video decoder
+- The shared `a30-toolchain` build image and A30 porting patterns used by the
+  other Miyoo A30 ports
 
 ## License
 
-The app is [MIT](LICENSE). minifin-player, the video player in `player/`, is a separate program under the [GPL, version 2 or later](player/LICENSE), because it links Onion's GPL build of FFmpeg; its source is in this repository, and the release zip carries both licences. Third-party components are listed in [NOTICE](NOTICE) and [player/NOTICE](player/NOTICE). MiniFin is not made by or affiliated with the Jellyfin project or Miyoo.
+MiniFin (the app) is MIT; see [`LICENSE`](LICENSE). `minifin-player` in
+`player/` is a separate program under the GPL, version 2 or later
+([`player/LICENSE`](player/LICENSE)), because it links FFmpeg builds with
+GPL licensing on some targets; its source is in this repository. Third-party
+components are listed in [`NOTICE`](NOTICE) and
+[`player/NOTICE`](player/NOTICE), and the release zip carries the licences in
+`MiniFin/licenses/`.

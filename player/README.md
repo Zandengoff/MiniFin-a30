@@ -189,12 +189,12 @@ and gives the same binary each time.
 ## Miyoo A30
 
 ```
-make a30                            # -> build/a30/minifin-player, build/a30/lib
+make a30-static                     # -> build/a30-static/minifin-player
 ```
 
-The A30 build uses `Dockerfile.a30` (from the A30 ports' `miyooa30-toolchain`
-image) and keeps the same demux/clock/OSD code as the Mini, with different
-device layers:
+The A30 build uses `Dockerfile.a30-static` on the shared
+`a30-toolchain:latest` image and keeps the same demux/clock/OSD code as the
+Mini, with different device layers:
 
 - `display_a30.c`: composes the logical 640x480 frame and turns it 90° CCW
   into the A30's 480x640 `/dev/fb0`, double-buffered when the driver has two
@@ -204,18 +204,21 @@ device layers:
 - `video_sw.c`: software H.264/H.265 with libavcodec; there is no MI_VDEC.
 - `input.c`: finds the pad's evdev node instead of assuming event0.
 
-FFmpeg 2.4.14 is built shared and travels with the player (`build/a30/lib`,
-packaged as `MiniFin/lib`), so the player needs no FFmpeg from the firmware.
-The object linked into each library (`a30compat.o` in `Dockerfile.a30`)
-removes the `fcntl64@GLIBC_2.28` and `exp2f/log2f/powf@GLIBC_2.27` references
-that Debian Buster's headers would otherwise add; the A30's glibc is 2.23.
-SDL2 comes from the device.
+FFmpeg 7.1.x is built as static libraries and linked into `minifin-player`.
+FFmpeg itself is linked into the player, so it does not depend on FFmpeg from
+the firmware. The optional Cedar hardware decoder libraries
+(`libvdecoder.so`, `libVE.so`, `libvideoengine.so`, `libawh264.so`) live in
+`MiniFin/lib`. SDL2 still comes from the device. The A30 player uses the
+FFmpeg 7 send/receive decode API and an AVBSF-free H.264 path; MPEG-TS from
+MiniFin's relay is already Annex B, and MP4 is demuxed by libavformat.
 
-FFmpeg is configured with `--disable-neon`: its 2.4 NEON H.264 assembly
-faults on the A30's sun8i Cortex-A7 during `avformat_find_stream_info` (a
-wild `0x80808080` pointer). The C, ARMv6 and VFP paths work. The player
-itself still uses NEON, and `video_sw.c` uses three decoder threads because
-the A30 reports four cores online.
+The static FFmpeg build deliberately enables only H.264/AAC decoding,
+MPEG-TS/MOV demuxing, HTTP/TCP/file input, and swscale/swresample. It leaves
+out the huge encoder and filter set. `src/a30compat.c` supplies the
+`fcntl64`, `powf`, `log2f` and `exp2f` entry points that the buster sysroot
+would otherwise version at GLIBC_2.27/2.28; the A30 has glibc 2.23.
+`video_sw.c` uses three decoder threads because the A30 reports four cores
+online.
 
 ## Tests
 

@@ -117,6 +117,22 @@ type statusInfo struct {
 	loc      *time.Location
 }
 
+// miniScaleRunning reports whether MiniScale is on, whichever network it
+// runs: Tailscale/Headscale, WireGuard, or NetBird. The menu's top bar uses
+// the same three-node mark for all of them.
+func miniScaleRunning() bool {
+	for _, p := range []string{
+		"/tmp/miniscale/tailscaled.sock",
+		"/tmp/miniscale/wg.sock",
+		"/tmp/miniscale/netbird.sock",
+	} {
+		if _, err := os.Stat(p); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // readStatusInfo reads the status, at most every 20 s: Onion's battery
 // percentage, whether it is charging, Wi-Fi and its signal, and whether
 // MiniScale is running.
@@ -137,8 +153,7 @@ func readStatusInfo() statusInfo {
 				}
 			}
 		}
-		_, err := os.Stat("/tmp/miniscale/tailscaled.sock")
-		status.tailnet = err == nil
+		status.tailnet = miniScaleRunning()
 		if status.loc == nil {
 			status.loc = onionLocation()
 		}
@@ -315,10 +330,117 @@ func formatClock(t time.Time, h24 bool) string {
 	return t.Format("3:04 PM")
 }
 
+// SystemVolume reads spruceOS's volume level (0-20) and its percentage.
+// The A30 keeps it in a30-system.json; Onion builds have used system.json
+// and .tmp_update/config/system.json, so all are tried. The value is
+// cached briefly: the hardware keys update the file several times a second.
+var (
+	showVolume bool
+	volMu      sync.Mutex
+	volRead    time.Time
+	volLevel   int
+	volPercent int
+	volOK      bool
+	volSeen    bool
+	volChanged time.Time
+)
+
+// ShowSystemVolume turns the status bar's volume item on. MiniFin wants it;
+// MiniScale, which has its own volume screen, leaves it off.
+func ShowSystemVolume(on bool) { showVolume = on }
+
+// alsaVolume reads the A30's applied system volume (0-255) when the
+// settings JSON is missing or was truncated. The hardware keys still change
+// this even when saving .vol fails.
+func alsaVolume() (level, percent int, ok bool) {
+	out, err := exec.Command("/usr/bin/amixer", "sget", "Soft Volume Master").Output()
+	if err != nil {
+		return 0, 0, false
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		if !strings.Contains(line, "Left:") && !strings.Contains(line, "Mono:") {
+			continue
+		}
+		f := strings.Fields(line)
+		for i, s := range f {
+			if s != "Left:" && s != "Mono:" {
+				continue
+			}
+			for j := i + 1; j < len(f); j++ {
+				raw, err := strconv.Atoi(f[j])
+				if err == nil && raw >= 0 && raw <= 255 {
+					return (raw*20 + 127) / 255, (raw*100 + 127) / 255, true
+				}
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+func SystemVolume() (level, percent int, ok bool) {
+	volMu.Lock()
+	defer volMu.Unlock()
+	if time.Since(volRead) < 250*time.Millisecond {
+		return volLevel, volPercent, volOK
+	}
+	volRead = time.Now()
+	volOK = false
+	for _, path := range []string{
+		"/mnt/SDCARD/Saves/a30-system.json",
+		"/mnt/SDCARD/Saves/system.json",
+		"/mnt/SDCARD/Saves/spruce/system.json",
+		"/mnt/SDCARD/.tmp_update/config/system.json",
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var cfg struct {
+			Vol *int `json:"vol"`
+		}
+		if json.Unmarshal(b, &cfg) != nil || cfg.Vol == nil || *cfg.Vol < 0 || *cfg.Vol > 20 {
+			continue
+		}
+		setVolume(*cfg.Vol, (*cfg.Vol*100+10)/20)
+		break
+	}
+	if !volOK {
+		if l, p, ok := alsaVolume(); ok {
+			setVolume(l, p)
+		}
+	}
+	return volLevel, volPercent, volOK
+}
+
+func setVolume(level, percent int) {
+	if volSeen && level != volLevel {
+		volChanged = time.Now()
+	}
+	volSeen = true
+	volLevel, volPercent, volOK = level, percent, true
+}
+
+// VolumeJustChanged reports the level only for a short time after a change,
+// for the number shown by the clock while the keys are being pressed.
+func VolumeJustChanged() (int, bool) {
+	volMu.Lock()
+	defer volMu.Unlock()
+	if !volOK || volChanged.IsZero() || time.Since(volChanged) >= 1500*time.Millisecond {
+		return 0, false
+	}
+	return volLevel, true
+}
+
 // statusKey changes whenever the status bar would look different.
 func statusKey() string {
 	st := readStatusInfo()
-	return fmt.Sprintf("%d|%v|%d|%v|%s", st.battery, st.charging, st.wifi, st.tailnet, clockText(st.loc))
+	vol := ""
+	if showVolume {
+		if l, ok := VolumeJustChanged(); ok {
+			vol = strconv.Itoa(l) + "|"
+		}
+	}
+	return fmt.Sprintf("%s%d|%v|%d|%v|%s", vol, st.battery, st.charging, st.wifi, st.tailnet, clockText(st.loc))
 }
 
 // StaticFrame draws a screen's fixed parts (background, large title,

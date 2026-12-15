@@ -10,7 +10,8 @@ typedef struct {
     double pos, dur;   /* seconds; dur <= 0: unknown */
     int bar;           /* show title and position bar */
     int paused;
-    int volume;        /* percent */
+    int volume;        /* percent, or the spruceOS level when volume_level */
+    int volume_level;  /* 1: volume is 0-20 (spruceOS), 0: percent */
     int subs_on, has_subs;
     char message[96];  /* short notice in the top centre; empty for none */
     char sub[512];     /* subtitle text now showing (may contain '\n') */

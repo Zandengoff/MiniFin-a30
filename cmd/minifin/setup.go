@@ -549,8 +549,16 @@ func (p *settingsPage) rows(a *app) []ui.Item {
 		{Label: "Server", Sub: server, Icon: "server", Chevron: true, Value: "server"},
 		quality, subs, where,
 	}
-	// The A30 has only minifin-player, so there is no player to choose.
-	if !onA30() {
+	// The A30 has only minifin-player, so there is no player to choose; it
+	// does have Cedar hardware versus libavcodec software decode.
+	if onA30() {
+		decoding := ui.Item{Label: "Decoding", Icon: "play", Detail: "Hardware",
+			Sub: "Cedar VE; software if unavailable"}
+		if a.cfg.Decoder == "sw" {
+			decoding.Detail, decoding.Sub = "Software", "libavcodec on the CPU"
+		}
+		items = append(items, decoding)
+	} else {
 		player := ui.Item{Label: "Video player", Icon: "play", Detail: "Auto"}
 		switch {
 		case a.cfg.Player == "ffplay":
@@ -625,6 +633,14 @@ func (p *settingsPage) handle(a *app, ev ui.Event) bool {
 			a.cfg.Player = "ffplay"
 		}
 		a.pl.force = a.cfg.Player
+	case "Decoding":
+		if a.cfg.Decoder == "sw" {
+			a.cfg.Decoder = ""
+			a.pl.decoder = "cedar"
+		} else {
+			a.cfg.Decoder = "sw"
+			a.pl.decoder = "sw"
+		}
 	default:
 		if ev.Button != ui.A {
 			return true

@@ -24,13 +24,29 @@ import (
 var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
 
 // confFile is MiniScale's settings file, where the user can move the
-// proxies to other ports.
-const confFile = "/mnt/SDCARD/App/MiniScale/miniscale.conf"
+// proxies to other ports.  Onion installs it under App/; the A30 port lives
+// under Roms/A30PORTS/.
+const (
+	confFileOnion = "/mnt/SDCARD/App/MiniScale/miniscale.conf"
+	confFileA30   = "/mnt/SDCARD/Roms/A30PORTS/MiniScale/miniscale.conf"
+)
+
+func confFile() string {
+	if p := os.Getenv("MINIDECK_CONF"); p != "" {
+		return p
+	}
+	for _, p := range []string{confFileOnion, confFileA30} {
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	return confFileOnion
+}
 
 // confPorts reads the proxy ports once: miniscale.sh applies a change to
 // them only when MiniScale starts again, and an app is reopened far more
 // often than that.
-var confPorts = sync.OnceValues(func() (socks, httpProxy string) { return readPorts(confFile) })
+var confPorts = sync.OnceValues(func() (socks, httpProxy string) { return readPorts(confFile()) })
 
 // readPorts reads SOCKS_PORT and HTTP_PROXY_PORT from a miniscale.conf,
 // falling back to miniscale.sh's defaults for a missing file, a missing
@@ -90,6 +106,83 @@ func socksAddr() string {
 	return "127.0.0.1:" + p
 }
 
+func routesFile() string {
+	if p := os.Getenv("MINIDECK_ROUTES"); p != "" {
+		return p
+	}
+	return "/tmp/miniscale/routes"
+}
+
+// routesMatch reports whether host is covered by MiniScale's
+// /tmp/miniscale/routes file. A "*" or a default route covers any host,
+// including names.
+func routesMatch(host string) bool {
+	b, err := os.ReadFile(routesFile())
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	wildcard := false
+	for _, line := range strings.Split(string(b), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		if i := strings.IndexAny(line, " \t"); i >= 0 {
+			line = line[:i]
+		}
+		if line == "*" {
+			wildcard = true
+			continue
+		}
+		if _, n, err := net.ParseCIDR(line); err == nil {
+			if n.IP.IsUnspecified() && n.Mask != nil && len(n.Mask) > 0 {
+				ones, bits := n.Mask.Size()
+				if ones == 0 && bits > 0 {
+					wildcard = true
+				}
+			}
+			if ip != nil && n.Contains(ip) {
+				return true
+			}
+			continue
+		}
+		if ip != nil {
+			if p := net.ParseIP(line); p != nil && p.Equal(ip) {
+				return true
+			}
+		}
+	}
+	return wildcard && ip == nil
+}
+
+// proxyReachable checks the local proxy before sending a request through it.
+// The result is cached briefly because ProxyFor runs for every request.
+var (
+	proxyMu  sync.Mutex
+	proxyAt  time.Time
+	proxyOK  bool
+	proxyFor string
+)
+
+func proxyReachable(addr string) bool {
+	if addr == "" || addr == "off" {
+		return false
+	}
+	proxyMu.Lock()
+	defer proxyMu.Unlock()
+	if addr == proxyFor && time.Since(proxyAt) < 2*time.Second {
+		return proxyOK
+	}
+	c, err := net.DialTimeout("tcp", addr, 150*time.Millisecond)
+	proxyOK = err == nil
+	if c != nil {
+		c.Close()
+	}
+	proxyAt, proxyFor = time.Now(), addr
+	return proxyOK
+}
+
 // HTTPProxyURL is MiniScale's HTTP proxy to the tailnet, for clients that
 // use it instead of SOCKS, or nil when MINIDECK_HTTP_PROXY is "off".
 func HTTPProxyURL() *url.URL {
@@ -113,15 +206,15 @@ func OnTailnet(host string) bool {
 		return false
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		return cgnat.Contains(ip)
+		return cgnat.Contains(ip) || routesMatch(host)
 	}
-	return strings.HasSuffix(host, ".ts.net") || !strings.Contains(host, ".")
+	return strings.HasSuffix(host, ".ts.net") || !strings.Contains(host, ".") || routesMatch(host)
 }
 
 // ProxyFor is an http.Transport Proxy function.
 func ProxyFor(r *http.Request) (*url.URL, error) {
 	addr := socksAddr()
-	if addr == "off" || !OnTailnet(r.URL.Host) {
+	if addr == "off" || !OnTailnet(r.URL.Host) || !proxyReachable(addr) {
 		return nil, nil
 	}
 	return &url.URL{Scheme: "socks5", Host: addr}, nil

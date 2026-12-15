@@ -16,7 +16,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/zakijss/minideck/appdir"
 	"github.com/zakijss/minideck/procs"
 	"github.com/zakijss/minideck/ui"
 )
@@ -121,9 +120,11 @@ func (st *playerState) line(s string) bool {
 		st.Ended = true
 		return true
 	case "decoder":
-		if arg == "hw" || arg == "sw" {
+		if arg == "hw" || arg == "sw" || arg == "cedar" {
 			st.Decoder = arg
-			log.Printf("player: %s decoding", map[string]string{"hw": "hardware", "sw": "software"}[arg])
+			log.Printf("player: %s decoding", map[string]string{
+				"hw": "hardware", "sw": "software", "cedar": "Cedar hardware",
+			}[arg])
 			return true
 		}
 	case "next", "prev":
@@ -249,6 +250,7 @@ type players struct {
 	ffplay    string
 	ffplayDir string // ffplay runs from Onion's folder, as Onion runs it
 	force     string // "ffplay" uses ffplay even when minifin-player is there
+	decoder   string // A30: "cedar" or "sw"; "" lets the player choose
 	// startWait: minifin-player failing within this time, before playing
 	// anything, counts as "couldn't start", and ffplay takes over.
 	startWait time.Duration
@@ -291,13 +293,15 @@ func playEnv(preload bool) []string {
 		// SDL_AUDIODRIVER=alsa. On Onion it is replaced by the padsp shim.
 		if !strings.HasPrefix(kv, "SDL_VIDEODRIVER=") &&
 			(!strings.HasPrefix(kv, "SDL_AUDIODRIVER=") || a30) &&
-			!strings.HasPrefix(kv, "LD_LIBRARY_PATH=") && !strings.HasPrefix(kv, "LD_PRELOAD=") {
+			!strings.HasPrefix(kv, "LD_LIBRARY_PATH=") && !strings.HasPrefix(kv, "LD_PRELOAD=") &&
+			!strings.HasPrefix(kv, "MINIFIN_DECODER=") {
 			env = append(env, kv)
 		}
 	}
 	if a30 {
-		// lib/ beside the player holds the FFmpeg libraries it ships with.
-		env = append(env, "LD_LIBRARY_PATH=/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib:"+appdir.Dir()+"/lib")
+		// The A30 player statically links FFmpeg; only SDL2 comes from the
+		// firmware.  Do not add an app-local lib/ that could shadow it.
+		env = append(env, "LD_LIBRARY_PATH=/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib")
 		return env
 	}
 	env = append(env, "LD_LIBRARY_PATH=/lib:/config/lib:/mnt/SDCARD/miyoo/lib:/mnt/SDCARD/.tmp_update/lib:/mnt/SDCARD/.tmp_update/lib/parasyte:/customer/lib")
@@ -386,6 +390,9 @@ func (pl *players) runOwn(ctx context.Context, req playRequest, input <-chan ui.
 	}
 	cmd := pl.command(ctx, pl.own, args...)
 	cmd.Env = playEnv(false)
+	if onA30() && pl.decoder != "" {
+		cmd.Env = append(cmd.Env, "MINIFIN_DECODER="+pl.decoder)
+	}
 	cmd.Stderr = os.Stderr // into minifin.log
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -760,7 +767,7 @@ func describePlayer(o playOutcome) string {
 		return "Played with ffplay."
 	}
 	switch o.Decoder {
-	case "hw":
+	case "hw", "cedar":
 		return "Played with minifin-player, hardware decoding."
 	case "sw":
 		return "Played with minifin-player, software decoding."

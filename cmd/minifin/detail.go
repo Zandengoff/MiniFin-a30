@@ -252,7 +252,9 @@ func (p *detailPage) draw(a *app) {
 		s.Text(x, y, st, ui.Small, ui.Text)
 		y += ui.LineHeight(ui.Small) + 4
 	}
-	if a.playedID == p.it.ID && a.played != "" {
+	// How the last playback went is only a fallback for an item with no
+	// description: the episode's overview is more useful on this page.
+	if a.playedID == p.it.ID && a.played != "" && p.it.Overview == "" {
 		for _, l := range wrapLines(ui.Small, a.played, w, 2) {
 			s.Text(x, y, l, ui.Small, ui.Faint)
 			y += ui.LineHeight(ui.Small)

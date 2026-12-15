@@ -6,12 +6,16 @@ GAME_DIR="$(CDPATH= cd -- "$(dirname "$0")" && pwd)/MiniFin"
 cd "$GAME_DIR" || exit 1
 export HOME="$GAME_DIR"
 export MINIFIN_A30=1
-# The device key seals the Jellyfin sign-in. Onion keeps it in internal
-# flash; the A30 has no MiniScale, so keep it beside the app on the card.
+# Start every video at the player's maximum software gain (+3.5 dB). Up and
+# Down still change it during playback. The player clamps to 0-150%.
+export MINIFIN_VOLUME=150
+# The device key seals the Jellyfin sign-in. Keep MiniFin's existing A30 key
+# beside the app; MiniScale has its own /config/minideck.key for its login.
 export MINIDECK_DEVKEY="$GAME_DIR/minideck.key"
-# No MiniScale on the A30: talk to the LAN directly.
-export MINIDECK_SOCKS=off
-export MINIDECK_HTTP_PROXY=off
+# Use MiniScale's local proxies when it is running; tnet falls back to a
+# direct LAN connection when the proxy is not listening.
+export MINIDECK_SOCKS=127.0.0.1:1055
+export MINIDECK_HTTP_PROXY=127.0.0.1:1056
 # The A30 boots with lo down; MiniFin's video relay listens on 127.0.0.1.
 ifconfig lo 127.0.0.1 netmask 255.0.0.0 up 2>/dev/null || {
     ip link set lo up 2>/dev/null
@@ -30,6 +34,29 @@ if [ -f "$SPRUCE_SHARED" ]; then
 fi
 export LD_LIBRARY_PATH="/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib:$GAME_DIR/lib:$LD_LIBRARY_PATH"
 export SDL_AUDIODRIVER=alsa
+# Route to a USB DAC when one is attached. The A30's USB-C port runs in host
+# mode, so a self-powered DAC shows up as an extra ALSA card. Fall back to the
+# internal codec when no DAC is present.
+USB_CARD=$(awk '/USB-Audio/ { print $1; exit }' /proc/asound/cards 2>/dev/null)
+USB_CTL=
+if [ -n "$USB_CARD" ]; then
+    export AUDIODEV="plughw:${USB_CARD},0"
+    export MINIFIN_VOLUME=100
+    for ctl in PCM Master Speaker Headphone; do
+        if amixer -c "$USB_CARD" sset "$ctl" 50% unmute >/dev/null 2>&1; then
+            USB_CTL=$ctl
+            break
+        fi
+    done
+    export MINIFIN_USB_CARD="$USB_CARD"
+    export MINIFIN_USB_CTL="${USB_CTL:-PCM}"
+    # Fallback for SDL builds that ignore AUDIODEV; scoped to MiniFin's HOME.
+    printf 'pcm.!default {\n    type plug\n    slave.pcm "hw:%s,0"\n}\n' "$USB_CARD" > "$GAME_DIR/.asoundrc"
+    echo "audio: USB card ${USB_CARD}, mixer 50%" >> minifin.log
+else
+    unset AUDIODEV MINIFIN_USB_CARD MINIFIN_USB_CTL
+    rm -f "$GAME_DIR/.asoundrc"
+fi
 # the A30 stick daemon: d-pad mode while the app runs
 killall -q -USR2 joystickinput 2>/dev/null
 # Keep the log small: start afresh once it passes 64 KB.

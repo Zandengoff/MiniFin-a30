@@ -61,7 +61,7 @@ type report struct {
 type url2 struct{ Query map[string]string }
 
 // authRE is the header Jellyfin 12 needs, with a token.
-var authRE = regexp.MustCompile(`^MediaBrowser Client="MiniFin", Device="Miyoo Mini Plus", DeviceId="[^"]+", Version="[^"]+"(, Token="([^"]*)")?$`)
+var authRE = regexp.MustCompile(`^MediaBrowser Client="MiniFin", Device="` + regexp.QuoteMeta(Device) + `", DeviceId="[^"]+", Version="[^"]+"(, Token="([^"]*)")?$`)
 
 func newFakeJellyfin(t testing.TB) *fakeJellyfin {
 	f := &fakeJellyfin{t: t, token: "tok-SECRET-123", qcOn: true, byID: map[string]Item{},
@@ -184,7 +184,7 @@ func (f *fakeJellyfin) serve(w http.ResponseWriter, r *http.Request) {
 		f.qcSecret, f.approved, f.polls = "qc-secret-9", false, 0
 		f.mu.Unlock()
 		writeJSON(w, map[string]any{"Authenticated": false, "Secret": "qc-secret-9", "Code": "482915",
-			"DeviceId": "x", "DeviceName": "Miyoo Mini Plus", "AppName": "MiniFin", "AppVersion": "dev", "DateAdded": "2026-11-02T10:00:00Z"})
+			"DeviceId": "x", "DeviceName": Device, "AppName": "MiniFin", "AppVersion": "dev", "DateAdded": "2026-11-02T10:00:00Z"})
 		return
 	case path == "/QuickConnect/Connect":
 		f.mu.Lock()

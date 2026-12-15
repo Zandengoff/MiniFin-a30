@@ -3,9 +3,9 @@
 #   docker build -t minifin-player-a30-toolchain -f Dockerfile.a30 player
 #   docker run --rm -v "$PWD/player:/src" -w /src minifin-player-a30-toolchain make cross-a30
 #
-# Base image: the PaperBoat/MiniFin A30 image used by the other A30 ports.
-# It already has Debian Buster's arm-linux-gnueabihf GCC, the A30 sysroot
-# at /workspace/miyooa30 (SDL2 included) and the SDL2 2.26.1 headers.
+# Base image: the shared a30-toolchain image used by every A30 port.
+# It already has the arm-linux-gnueabihf GCC 13.3 cross compiler, the A30
+# sysroot at /workspace/miyooa30 (SDL2 included) and the SDL2 2.26.1 headers.
 #
 # On top of it this builds a minimal shared FFmpeg 2.4.14 -- the same
 # release as Onion's, which the player's demux/decoder code targets. The
@@ -19,7 +19,7 @@
 # sun8i Cortex-A7 (SIGSEGV in avformat_find_stream_info, a wild 0x80808080
 # pointer). The C, ARMv6 and VFP paths work; the player itself still uses
 # NEON (it is compiled with -mfpu=neon-vfpv4 and its own loops are fine).
-FROM miyooa30-toolchain:latest
+FROM a30-toolchain:latest
 
 ENV CROSS=arm-linux-gnueabihf-
 ENV FFMPEG_PREFIX=/opt/ffmpeg-a30

@@ -50,6 +50,9 @@ type Settings struct {
 	Downloads string `json:"downloads,omitempty"`
 	// Player is "" (minifin-player when installed) or "ffplay".
 	Player string `json:"player,omitempty"`
+	// Decoder is "" (Cedar hardware when available, software fallback) or
+	// "sw" (force libavcodec). It only affects the A30 player.
+	Decoder string `json:"decoder,omitempty"`
 }
 
 func (s Settings) kbps() int {
@@ -151,6 +154,7 @@ func main() {
 	// Use the same zone as the status bar (Onion's file, or the A30's
 	// spruceOS shared timezone) for log timestamps too.
 	time.Local = ui.Location()
+	ui.ShowSystemVolume(true)
 	version.Flag("minifin")
 	version.Note("minifin")
 	scr, err := ui.Open()
@@ -216,6 +220,10 @@ func newApp(scr *ui.Screen, input <-chan ui.Event, dir string) *app {
 	a.pl.force = a.cfg.Player
 	if onA30() {
 		a.pl.force = ""
+		a.pl.decoder = a.cfg.Decoder
+		if a.pl.decoder == "" {
+			a.pl.decoder = "cedar"
+		}
 	}
 	a.pend = &pending{path: filepath.Join(dir, "pending.json")}
 	return a
@@ -231,6 +239,7 @@ func (a *app) close() {
 
 // start opens the first screen: setup when not signed in, else Home.
 func (a *app) start() {
+	go a.watchVolume()
 	if !a.c.SignedIn() || a.cfg.Server == "" {
 		if !a.setup(true) {
 			if len(a.dl.List()) > 0 {
@@ -250,6 +259,24 @@ func (a *app) poke() {
 	select {
 	case a.redraw <- struct{}{}:
 	default:
+	}
+}
+
+// watchVolume notices the spruceOS volume changing under the app (the
+// hardware volume keys are handled by the system, not by MiniFin's input)
+// and asks for a redraw. The status bar then shows the number briefly.
+func (a *app) watchVolume() {
+	first, last := true, -1
+	for {
+		if lvl, _, ok := ui.SystemVolume(); ok {
+			if first {
+				last, first = lvl, false
+			} else if lvl != last {
+				last = lvl
+				a.poke()
+			}
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 }
 
@@ -292,6 +319,9 @@ func (a *app) run() {
 			tick = time.After(250 * time.Millisecond)
 		} else {
 			tick = time.After(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+		}
+		if _, ok := ui.VolumeJustChanged(); ok {
+			tick = time.After(300 * time.Millisecond)
 		}
 		select {
 		case ev, ok := <-a.input:

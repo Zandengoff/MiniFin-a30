@@ -2,6 +2,7 @@
 #include "player.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdlib.h>
@@ -26,6 +27,9 @@
 #include "srt.h"
 #include "video_hw.h"
 #include "video_sw.h"
+#ifdef MINIFIN_A30
+#include "video_cedar.h"
+#endif
 
 #define PTS_BIAS 100000000LL /* VDEC timestamps are unsigned: abs us + 100 s */
 
@@ -36,6 +40,9 @@ typedef struct {
     Display *disp;
     Vdec *vdec;
     SwDec *sw;
+#ifdef MINIFIN_A30
+    CedarDec *cedar;
+#endif
     AVCodecContext *vctx; /* for the mp4 -> Annex B filter (hw path) */
     AOut *ao;
     double fdur;
@@ -502,7 +509,7 @@ static void *video_thread_sw(void *arg)
     int vw = 0, vh = 0;
     while (!p->quit) {
         DemuxState ds;
-        AVPacket pkt;
+        AVPacket pkt = { 0 };
         AVFrame *f = NULL;
         int ps, got;
         demux_state(p->dm, &ds);
@@ -516,8 +523,14 @@ static void *video_thread_sw(void *arg)
             p->video_finished = 0;
             clock_new_serial(p, serial);
         }
-        if (draining) {
+        if (swdec_pending(p->sw)) {
             got = swdec_decode(p->sw, NULL, &f);
+            if (got <= 0) {
+                usleep(1000);
+                continue;
+            }
+        } else if (draining) {
+            got = swdec_drain(p->sw, &f);
             if (got <= 0) {
                 p->video_finished = 1;
                 usleep(10000);
@@ -531,12 +544,12 @@ static void *video_thread_sw(void *arg)
                 continue;
             }
             if (ps != serial || (need_key && !(pkt.flags & AV_PKT_FLAG_KEY))) {
-                av_free_packet(&pkt);
+                av_packet_unref(&pkt);
                 continue;
             }
             need_key = 0;
             got = swdec_decode(p->sw, &pkt, &f);
-            av_free_packet(&pkt);
+            av_packet_unref(&pkt);
             if (got <= 0) continue;
         }
         p->decoded++;
@@ -582,6 +595,101 @@ static void *video_thread_sw(void *arg)
     return NULL;
 }
 
+/* ---- video, Cedar hardware ---- */
+
+#ifdef MINIFIN_A30
+static void *video_thread_cedar(void *arg)
+{
+    P *p = arg;
+    PacketQueue *vq = &p->di->vq;
+    int serial = -1, need_key = 1, shown_in_serial = 0, draining = 0;
+    double skip_until = NAN, last_show = 0;
+    int vw = 0, vh = 0;
+    while (!p->quit) {
+        DemuxState ds;
+        AVPacket pkt = { 0 };
+        AVFrame *f = NULL;
+        int ps, got;
+        demux_state(p->dm, &ds);
+        if (ds.serial != serial) {
+            if (serial >= 0) cedar_flush(p->cedar);
+            serial = ds.serial;
+            skip_until = ds.skip_until;
+            need_key = 1;
+            shown_in_serial = 0;
+            draining = 0;
+            p->video_finished = 0;
+            clock_new_serial(p, serial);
+        }
+        got = cedar_receive(p->cedar, &f);
+        if (got <= 0 && draining) {
+            got = cedar_drain(p->cedar, &f);
+            if (got <= 0) {
+                p->video_finished = 1;
+                usleep(10000);
+                if (p->osd_dirty && now_sec() - p->last_present > 0.04) present(p);
+                continue;
+            }
+        } else if (got <= 0) {
+            if (!pq_get(vq, &pkt, &ps, 10)) {
+                if (ds.eof && pq_count(vq) == 0) draining = 1;
+                if (p->osd_dirty && now_sec() - p->last_present > 0.04) present(p);
+                continue;
+            }
+            if (ps != serial || (need_key && !(pkt.flags & AV_PKT_FLAG_KEY))) {
+                av_packet_unref(&pkt);
+                continue;
+            }
+            need_key = 0;
+            cedar_send(p->cedar, pkt.data, pkt.size, pkt.pts);
+            av_packet_unref(&pkt);
+            got = cedar_receive(p->cedar, &f);
+            if (got <= 0) continue;
+        }
+        p->decoded++;
+        int64_t ts = cedar_pts(f);
+        double t = ts != TS_NONE && ts > 0 ? ts / 1e6 : p->last_shown + p->fdur;
+        if (!isnan(skip_until) && t < skip_until - 0.002) {
+            cedar_convert(p->cedar, f, p->disp); /* release the picture */
+            continue;
+        }
+        if (f->width != vw || f->height != vh) {
+            double sar = f->sample_aspect_ratio.num ? av_q2d(f->sample_aspect_ratio) : p->di->sar;
+            display_set_video(p->disp, f->width, f->height, sar);
+            vw = f->width;
+            vh = f->height;
+        }
+        for (;;) {
+            double now = now_sec(), w = 0, clk;
+            DemuxState d2;
+            if (!p->ao || !p->a_valid) clock_start_at(p, t, now);
+            clk = master_clock(p, now);
+            int act = (!shown_in_serial && (p->paused || isnan(clk))) ? FRAME_SHOW
+                                                                      : frame_action(t, clk, p->fdur, !draining, &w);
+            if (act == FRAME_DROP && now - last_show > 0.25) act = FRAME_SHOW;
+            if (act == FRAME_SHOW) {
+                cedar_convert(p->cedar, f, p->disp);
+                present(p);
+                note_shown(p, t, clk, serial);
+                shown_in_serial = 1;
+                last_show = now;
+                break;
+            }
+            if (act == FRAME_DROP) {
+                p->dropped++;
+                cedar_convert(p->cedar, f, p->disp);
+                break;
+            }
+            demux_state(p->dm, &d2);
+            if (p->quit || d2.serial != serial) break;
+            if (p->osd_dirty && now - p->last_present > 0.04) present(p);
+            usleep((useconds_t)(w > 0.01 ? 10000 : w * 1e6 + 500));
+        }
+    }
+    return NULL;
+}
+#endif
+
 /* ---- audio ---- */
 
 static void *audio_thread(void *arg)
@@ -592,17 +700,17 @@ static void *audio_thread(void *arg)
     SwrContext *swr = NULL;
     AVFrame *fr = av_frame_alloc();
     int serial = -1, in_rate = 0, in_fmt = -1, out_rate = p->ao ? aout_rate(p->ao) : 48000;
-    int64_t in_layout = 0;
+    AVChannelLayout in_layout = { 0 };
     double skip_until = NAN;
     int16_t *out = NULL;
     int out_cap = 0;
 
     if (p->ao) {
         c = demux_codec_copy(p->dm, 0);
-        AVCodec *codec = c ? avcodec_find_decoder(c->codec_id) : NULL;
+        const AVCodec *codec = c ? avcodec_find_decoder(c->codec_id) : NULL;
         if (!codec || avcodec_open2(c, codec, NULL) < 0) {
             plog("audio: cannot open the %s decoder", c ? avcodec_get_name(c->codec_id) : "audio");
-            if (c) av_free(c);
+            if (c) avcodec_free_context(&c);
             c = NULL;
         }
     }
@@ -613,7 +721,7 @@ static void *audio_thread(void *arg)
         int ps;
         demux_state(p->dm, &ds);
         if (!c) { /* no sound: keep the queue empty */
-            while (pq_get(aq, &pkt, &ps, 0)) av_free_packet(&pkt);
+            while (pq_get(aq, &pkt, &ps, 0)) av_packet_unref(&pkt);
             usleep(20000);
             continue;
         }
@@ -636,30 +744,33 @@ static void *audio_thread(void *arg)
             continue;
         }
         if (ps != serial) {
-            av_free_packet(&pkt);
+            av_packet_unref(&pkt);
             continue;
         }
         double t = pkt.pts != TS_NONE ? pkt.pts / 1e6 : NAN;
-        AVPacket left = pkt;
-        while (left.size > 0 && !p->quit) {
-            int got = 0, used = avcodec_decode_audio4(c, fr, &got, &left);
-            if (used < 0) break;
-            left.data += used;
-            left.size -= used;
-            if (!got) continue;
-            int64_t layout = fr->channel_layout ? (int64_t)fr->channel_layout : av_get_default_channel_layout(fr->channels);
-            if (!swr || fr->sample_rate != in_rate || fr->format != in_fmt || layout != in_layout) {
+        int sent = avcodec_send_packet(c, &pkt);
+        av_packet_unref(&pkt);
+        if (sent < 0 && sent != AVERROR(EAGAIN)) continue;
+        for (;;) {
+            av_frame_unref(fr);
+            int r = avcodec_receive_frame(c, fr);
+            if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) break;
+            if (r < 0) break;
+            if (!swr || fr->sample_rate != in_rate || fr->format != in_fmt ||
+                av_channel_layout_compare(&fr->ch_layout, &in_layout) != 0) {
                 swr_free(&swr);
-                swr = swr_alloc_set_opts(NULL, AV_CH_LAYOUT_STEREO, AV_SAMPLE_FMT_S16, out_rate, layout, fr->format,
-                                         fr->sample_rate, 0, NULL);
-                if (!swr || swr_init(swr) < 0) {
+                AVChannelLayout out_layout = AV_CHANNEL_LAYOUT_STEREO;
+                if (swr_alloc_set_opts2(&swr, &out_layout, AV_SAMPLE_FMT_S16, out_rate,
+                                        &fr->ch_layout, fr->format, fr->sample_rate, 0, NULL) < 0 ||
+                    !swr || swr_init(swr) < 0) {
                     plog("audio: cannot convert %d Hz format %d", fr->sample_rate, fr->format);
                     swr_free(&swr);
                     break;
                 }
+                av_channel_layout_uninit(&in_layout);
+                av_channel_layout_copy(&in_layout, &fr->ch_layout);
                 in_rate = fr->sample_rate;
                 in_fmt = fr->format;
-                in_layout = layout;
             }
             int max_out = (int)av_rescale_rnd(swr_get_delay(swr, in_rate) + fr->nb_samples, out_rate, in_rate, AV_ROUND_UP);
             if (max_out > out_cap) {
@@ -710,15 +821,12 @@ static void *audio_thread(void *arg)
                 pthread_mutex_unlock(&p->clk_m);
             }
         }
-        av_free_packet(&pkt);
     }
     swr_free(&swr);
+    av_channel_layout_uninit(&in_layout);
     av_frame_free(&fr);
     free(out);
-    if (c) {
-        avcodec_close(c);
-        av_free(c);
-    }
+    if (c) avcodec_free_context(&c);
     return NULL;
 }
 
@@ -752,6 +860,176 @@ static void set_osd(P *p, const OsdState *st)
     pthread_mutex_unlock(&p->osd_m);
 }
 
+
+#ifdef MINIFIN_A30
+/* spruceOS keeps its volume in a30-system.json (0-20). The hardware keys
+ * are handled by the system; this reads the value and lets the player's
+ * Up/Down step the same level, so the OSD shows the real device volume. */
+#define SYSVOL_PATH "/mnt/SDCARD/Saves/a30-system.json"
+
+static double sysvol_at;
+static int sysvol_value = -2;
+
+static int sysvol_from_text(const char *buf, int *out)
+{
+    const char *p = strstr(buf, "\"vol\"");
+    if (!p) return -1;
+    p = strchr(p, ':');
+    if (!p) return -1;
+    p++;
+    while (*p == ' ' || *p == '\t') p++;
+    int v = 0, n = 0;
+    while (*p >= '0' && *p <= '9') {
+        v = v * 10 + (*p - '0');
+        p++;
+        if (++n > 3) return -1;
+    }
+    if (!n || v < 0 || v > 20) return -1;
+    *out = v;
+    return 0;
+}
+
+static int usb_card(char *out, size_t n)
+{
+    const char *c = getenv("MINIFIN_USB_CARD");
+    if (!c || !*c) return 0;
+    snprintf(out, n, "%s", c);
+    return 1;
+}
+
+static const char *usb_ctl(void)
+{
+    const char *c = getenv("MINIFIN_USB_CTL");
+    return (c && *c) ? c : "PCM";
+}
+
+/* Read the USB DAC's mixer value and the control's maximum. */
+static int sysvol_usb_query(int *raw, int *max)
+{
+    char card[16], cmd[220];
+    if (!usb_card(card, sizeof card)) return -1;
+    snprintf(cmd, sizeof cmd,
+             "/usr/bin/amixer -c %s sget '%s' 2>/dev/null", card, usb_ctl());
+    FILE *f = popen(cmd, "r");
+    if (!f) return -1;
+    char line[256];
+    int r = -1, m = -1;
+    while (fgets(line, sizeof line, f)) {
+        char *lp = strstr(line, "Limits: Playback 0 - ");
+        if (m < 0 && lp) m = atoi(lp + 21);
+        if (r < 0 && (strstr(line, "Mono:") || strstr(line, "Left:"))) {
+            char *p = strstr(line, "Playback ");
+            if (p) p += 9;
+            else if ((p = strchr(line, ':')) != NULL) p++;
+            if (p) {
+                while (*p == ' ' || *p == '\t') p++;
+                if (*p >= '0' && *p <= '9') r = atoi(p);
+            }
+        }
+    }
+    pclose(f);
+    if (r < 0 || m <= 0) return -1;
+    *raw = r;
+    *max = m;
+    return 0;
+}
+
+static int sysvol_usb_level(void)
+{
+    int raw, max;
+    if (sysvol_usb_query(&raw, &max) != 0) return -1;
+    int v = (raw * 20 + max / 2) / max;
+    if (v < 0) v = 0;
+    if (v > 20) v = 20;
+    return v;
+}
+
+static int sysvol_usb_step(int up)
+{
+    int raw, max;
+    char card[16], cmd[220];
+    if (!usb_card(card, sizeof card)) return -1;
+    if (sysvol_usb_query(&raw, &max) != 0) return -1;
+    int level = (raw * 20 + max / 2) / max;
+    level += up ? 1 : -1;
+    if (level < 0) level = 0;
+    if (level > 20) level = 20;
+    int nraw = level * max / 20;
+    snprintf(cmd, sizeof cmd,
+             "/usr/bin/amixer -c %s sset '%s' %d >/dev/null 2>&1",
+             card, usb_ctl(), nraw);
+    if (system(cmd) != 0) return -1;
+    return level;
+}
+
+static int sysvol_alsa(void)
+{
+    FILE *f = popen("/usr/bin/amixer sget 'Soft Volume Master' 2>/dev/null", "r");
+    if (!f) return -1;
+    char line[256];
+    int raw = -1;
+    while (fgets(line, sizeof line, f)) {
+        if (!strstr(line, "Left:") && !strstr(line, "Mono:")) continue;
+        char *p = strchr(line, ':');
+        if (!p) continue;
+        p++;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p >= '0' && *p <= '9') {
+            raw = atoi(p);
+            break;
+        }
+    }
+    pclose(f);
+    if (raw < 0 || raw > 255) return -1;
+    return (raw * 20 + 127) / 255;
+}
+
+static int sysvol_direct(void)
+{
+    char card[16];
+    if (usb_card(card, sizeof card)) return sysvol_usb_level();
+    FILE *f = fopen(SYSVOL_PATH, "r");
+    if (!f) return sysvol_alsa();
+    char buf[2048];
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    int v;
+    if (sysvol_from_text(buf, &v) == 0) return v;
+    return sysvol_alsa();
+}
+
+static int sysvol_read(void)
+{
+    double now = now_sec();
+    if (now - sysvol_at < 0.8 && sysvol_value >= 0) return sysvol_value;
+    sysvol_at = now;
+    sysvol_value = sysvol_direct();
+    return sysvol_value;
+}
+
+static int sysvol_step(int up)
+{
+    char card[16];
+    if (usb_card(card, sizeof card)) {
+        int v = sysvol_usb_step(up);
+        sysvol_at = 0;
+        if (v >= 0) sysvol_value = v;
+        return v;
+    }
+    /* Let spruce's own helper write .vol and the ALSA level: the player
+     * must not be a second writer of the shared settings file. */
+    char cmd[220];
+    snprintf(cmd, sizeof cmd,
+             "/bin/sh /mnt/SDCARD/spruce/scripts/step-volume.sh %s >/dev/null 2>&1",
+             up ? "up" : "down");
+    system(cmd);
+    sysvol_at = 0;
+    sysvol_value = sysvol_direct();
+    return sysvol_value;
+}
+#endif
+
 int player_run(const Args *args)
 {
     P *p = calloc(1, sizeof *p);
@@ -765,6 +1043,11 @@ int player_run(const Args *args)
     g_p = p;
     p->a = *args;
     p->volume = 100;
+    const char *volenv = getenv("MINIFIN_VOLUME");
+    if (volenv) {
+        int n = atoi(volenv);
+        if (n >= 0 && n <= 150) p->volume = n;
+    }
     p->clk_serial = -1;
     pthread_mutex_init(&p->clk_m, NULL);
     pthread_mutex_init(&p->osd_m, NULL);
@@ -784,7 +1067,13 @@ int player_run(const Args *args)
     st.bar = 1;
     st.pos = args->start;
     st.dur = args->duration;
-    st.volume = 100;
+#ifdef MINIFIN_A30
+    st.volume = sysvol_read();
+    st.volume_level = st.volume >= 0;
+    if (st.volume < 0) st.volume = p->volume;
+#else
+    st.volume = p->volume;
+#endif
     snprintf(st.message, sizeof st.message, "Loading...");
     set_osd(p, &st);
     present(p);
@@ -833,9 +1122,13 @@ int player_run(const Args *args)
         if (p->vdec) p->vctx = demux_codec_copy(p->dm, 1);
     }
 #else
-    (void)want_hw;
+    if (want_hw && p->di->vcodec == AV_CODEC_ID_H264) {
+        p->cedar = cedar_open(p->di->width, p->di->height);
+        if (!p->cedar)
+            plog("cedar: unavailable, falling back to software");
+    }
 #endif
-    if (!p->vdec) {
+    if (!p->vdec && !p->cedar) {
         p->sw = swdec_open(demux_codec_copy(p->dm, 1));
         if (!p->sw) {
             proto_error("cannot decode %s video", avcodec_get_name(p->di->vcodec));
@@ -843,7 +1136,11 @@ int player_run(const Args *args)
             goto out;
         }
     }
+#ifdef MINIFIN_A30
+    proto_word("decoder", p->cedar ? "cedar" : "sw");
+#else
     proto_word("decoder", p->vdec ? "hw" : "sw");
+#endif
     display_set_video(p->disp, p->di->width, p->di->height, p->di->sar);
     if (p->di->has_audio) {
         p->ao = aout_open(48000);
@@ -853,7 +1150,7 @@ int player_run(const Args *args)
     input = input_open();
     pthread_create(&th_demux, NULL, demux_thread, p->dm);
 #ifdef MINIFIN_A30
-    pthread_create(&th_video, NULL, video_thread_sw, p);
+    pthread_create(&th_video, NULL, p->cedar ? video_thread_cedar : video_thread_sw, p);
 #else
     pthread_create(&th_video, NULL, p->vdec ? video_thread_hw : video_thread_sw, p);
 #endif
@@ -878,10 +1175,24 @@ int player_run(const Args *args)
         snprintf(message, sizeof message, "%s", sub_msg);
         msg_until = now_sec() + 3;
     }
+#ifdef MINIFIN_A30
+    double last_vol_poll = 0;
+    int last_vol_seen = -2;
+#endif
     for (;;) {
         struct pollfd pfd = { input, POLLIN, 0 };
         poll(&pfd, input >= 0 ? 1 : 0, 30);
         double now = now_sec();
+#ifdef MINIFIN_A30
+        if (now - last_vol_poll >= 0.3) {
+            last_vol_poll = now;
+            int sv = sysvol_read();
+            if (sv >= 0 && sv != last_vol_seen) {
+                if (last_vol_seen != -2) bar_until = now + 3;
+                last_vol_seen = sv;
+            }
+        }
+#endif
         DemuxState ds;
         demux_state(p->dm, &ds);
 
@@ -926,10 +1237,15 @@ int player_run(const Args *args)
             case BTN_R1_: step = 60; break;
             case BTN_UP_:
             case BTN_DOWN_: {
+#ifdef MINIFIN_A30
+                sysvol_step(code_ == BTN_UP_);
+                bar_until = now + 3;
+#else
                 int v = p->volume + (code_ == BTN_UP_ ? 10 : -10);
                 p->volume = v < 0 ? 0 : v > 150 ? 150 : v;
                 snprintf(message, sizeof message, "Volume %d%%", p->volume);
                 msg_until = now + 1.5;
+#endif
                 break;
             }
             case BTN_Y_:
@@ -1045,7 +1361,13 @@ int player_run(const Args *args)
         st.pos = floor(pos);
         st.dur = dur;
         st.paused = p->paused;
+#ifdef MINIFIN_A30
+        st.volume = sysvol_read();
+        st.volume_level = st.volume >= 0;
+        if (st.volume < 0) st.volume = p->volume;
+#else
         st.volume = p->volume;
+#endif
         st.has_subs = has_subs;
         st.subs_on = subs_on;
         int seeking_now = seek_pending || ds.seeking || !isnan(requested);
@@ -1102,9 +1424,12 @@ out:
         plog("vdec: received %u decoded %u err %d", rx, dec, er);
     }
     vdec_close(p->vdec);
+#ifdef MINIFIN_A30
+    cedar_close(p->cedar);
+#endif
     swdec_close(p->sw);
     if (p->vctx) {
-        avcodec_close(p->vctx);
+        avcodec_free_context(&p->vctx);
         av_free(p->vctx);
     }
     aout_close(p->ao);

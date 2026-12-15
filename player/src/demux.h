@@ -13,6 +13,7 @@
 #include <pthread.h>
 #include <stdint.h>
 
+#include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 
 #define TS_NONE INT64_MIN

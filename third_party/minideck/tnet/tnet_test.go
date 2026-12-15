@@ -134,10 +134,33 @@ func TestHTTPProxyURL(t *testing.T) {
 		t.Errorf("override: %v", u)
 	}
 	t.Setenv("MINIDECK_HTTP_PROXY", "")
-	if _, err := os.Stat(confFile); err == nil {
-		t.Skip(confFile + " exists: the port is the user's")
+	if _, err := os.Stat(confFile()); err == nil {
+		t.Skip(confFile() + " exists: the port is the user's")
 	}
 	if u := HTTPProxyURL(); u == nil || u.String() != "http://127.0.0.1:1056" {
 		t.Errorf("default: %v", u)
+	}
+}
+
+func TestRoutesMatch(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "routes")
+	if err := os.WriteFile(p, []byte("# routes\n192.168.0.0/24\n10.66.66.8\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MINIDECK_ROUTES", p)
+	if !routesMatch("192.168.0.97") || !routesMatch("10.66.66.8") {
+		t.Fatal("configured routes did not match")
+	}
+	if routesMatch("192.168.1.97") || routesMatch("10.66.66.9") {
+		t.Fatal("unlisted address matched")
+	}
+	if err := os.WriteFile(p, []byte("0.0.0.0/0\n::/0\n*\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !routesMatch("192.168.0.97") || !routesMatch("homeserver") {
+		t.Fatal("default route did not match")
+	}
+	if OnTailnet("localhost") {
+		t.Fatal("localhost must stay direct")
 	}
 }

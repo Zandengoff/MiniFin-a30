@@ -1,6 +1,8 @@
 /build/
 /dist/
-/MiniFin-A30.zip
+*.zip
+__pycache__/
+*.pyc
 go.work
 go.work.sum
 .DS_Store

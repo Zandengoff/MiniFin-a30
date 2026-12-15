@@ -72,7 +72,7 @@ func deviceProfile(kbps int, externalSubs bool) map[string]any {
 		subs = append(subs, map[string]any{"Format": f, "Method": "Encode"})
 	}
 	return map[string]any{
-		"Name":                             "MiniFin (Miyoo Mini Plus)",
+		"Name":                             "MiniFin (" + Device + ")",
 		"MaxStreamingBitrate":              total,
 		"MaxStaticBitrate":                 total,
 		"MusicStreamingTranscodingBitrate": audioBitrate,

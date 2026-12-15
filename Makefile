@@ -38,7 +38,7 @@ lint: ## staticcheck
 check: ## what CI checks
 	@test -z "$$($(GOFMT) -l cmd)" || { echo "gofmt needed: make fmt"; exit 1; }
 	$(MAKE) --no-print-directory vet test
-	for f in app/*.sh scripts/*.sh a30/*.sh; do sh -n "$$f" || exit 1; done
+	for f in app/*.sh scripts/*.sh port/miyooa30/*.sh; do sh -n "$$f" || exit 1; done
 
 build: ## the device binaries in dist/, stamped $(VERSION)
 	$(RUN) env VERSION=$(VERSION) sh scripts/build.sh
@@ -46,11 +46,11 @@ build: ## the device binaries in dist/, stamped $(VERSION)
 package: build ## the release zip, app.json and SHA256SUMS in dist/
 	./scripts/package.sh $(VERSION)
 
-a30: ## build and package for the Miyoo A30 (dist/a30, MiniFin-A30.zip)
-	./a30/build.sh
+a30: ## build and package for the Miyoo A30 (port/miyooa30/)
+	./port/miyooa30/build.sh
 
 a30-deploy: ## copy dist/a30 to $(A30_HOST)
-	A30_HOST=$(A30_HOST) ./a30/deploy.sh
+	A30_HOST=$(A30_HOST) ./port/miyooa30/deploy.sh
 
 screens: ## draw the app's screens into $(GALLERY)/
 	mkdir -p $(GALLERY)

@@ -141,6 +141,14 @@ func (s *Screen) StatusBar() int {
 	x -= Measure(Heading, clock)
 	s.Text(x+art, centerY(Heading, cy)+art, clock, Heading, titleShadow)
 	s.Text(x, centerY(Heading, cy), clock, Heading, Text)
+	if showVolume {
+		if lvl, ok := VolumeJustChanged(); ok {
+			txt := "Vol " + itoa(lvl)
+			x -= statusGap
+			x -= Measure(Small, txt)
+			s.Text(x, centerY(Small, cy), txt, Small, Muted)
+		}
+	}
 	return x
 }
 

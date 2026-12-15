@@ -16,15 +16,16 @@ Install (spruceOS):
        /mnt/SDCARD/Roms/A30PORTS/MiniFin.sh
        /mnt/SDCARD/Roms/A30PORTS/MiniFin/minifin
        /mnt/SDCARD/Roms/A30PORTS/MiniFin/minifin-player
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libavcodec.so.56
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libavformat.so.56
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libavutil.so.54
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libswresample.so.1
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libswscale.so.3
+       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libvdecoder.so
+       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libVE.so
+       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libvideoengine.so
+       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libawh264.so
        /mnt/SDCARD/Roms/A30PORTS/README.txt
 
-   MiniFin/lib holds the FFmpeg libraries minifin-player needs; keep it
-   next to the player. The launcher puts it on LD_LIBRARY_PATH.
+   minifin-player is linked statically against FFmpeg 7.x (H.264/AAC).
+   MiniFin/lib holds the optional Cedar hardware decoder libraries; keep the
+   directory beside the player. Set MINIFIN_DECODER=sw to force software
+   decoding, or MINIFIN_DECODER=cedar to require the hardware path.
 
 2. Launch MiniFin from Games -> Ports.
 
@@ -32,6 +33,11 @@ The first start looks for Jellyfin servers on the Wi-Fi. Approve the Quick
 Connect code on your phone, or sign in with a user name and password. The
 server must be allowed to transcode video (MiniFin asks for H.264 at up to
 640x480 and 30 fps, AAC stereo).
+
+If MiniScale is installed and running, MiniFin uses its SOCKS/HTTP proxies
+for destinations covered by /tmp/miniscale/routes and stays on the direct
+LAN otherwise. Start MiniScale first when the Jellyfin server is only
+reachable over its Tailscale, WireGuard or NetBird network.
 
 Controls:
 
@@ -49,10 +55,12 @@ Controls:
 
 Video playback:
 
-  MiniFin's own player, minifin-player, is included. The A30 has no video
-  decoder the player can use, so H.264 is decoded by libavcodec on the CPU.
-  Sound goes through SDL2/ALSA
-  and the picture is turned onto the A30's portrait panel by the player.
+  MiniFin's own player, minifin-player, is included. It tries the A30's
+  Cedar hardware H.264 decoder first and falls back to libavcodec on the CPU
+  if the Cedar libraries or driver are unavailable. Sound goes through
+  SDL2/ALSA and the picture is turned onto the A30's portrait panel by the
+  player. Settings > Decoding toggles between Hardware (Cedar VE) and
+  Software (libavcodec); the choice is saved in settings.json.
   Seeking works the same way as on the Mini: the server starts a new
   transcode where you skip to.
 

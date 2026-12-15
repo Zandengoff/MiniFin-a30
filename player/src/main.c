@@ -63,6 +63,16 @@ int main(int argc, char **argv)
         return 2;
     }
     if (err[0]) plog("%s", err);
+
+    /* CedarX writes debug chatter to stdout.  Keep the protocol on a private
+     * FILE* and send global stdout to stderr so the app's line parser only
+     * sees dur/decoder/pos/... records. */
+    FILE *proto_out = fdopen(dup(STDOUT_FILENO), "w");
+    if (proto_out) {
+        proto_set_output(proto_out);
+        dup2(STDERR_FILENO, STDOUT_FILENO);
+    }
+
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = on_stop;
     sigaction(SIGTERM, &sa, NULL);

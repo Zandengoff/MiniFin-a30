@@ -82,7 +82,7 @@ func press(a *app, b ui.Button) { a.press(ui.Event{Button: b, Pressed: true}) }
 // The Authorization header is the one Jellyfin 12 asks for, token last.
 func TestAuthHeader(t *testing.T) {
 	got := authHeader("minifin-abc", "tok1")
-	want := `MediaBrowser Client="MiniFin", Device="Miyoo Mini Plus", DeviceId="minifin-abc", Version="dev", Token="tok1"`
+	want := `MediaBrowser Client="MiniFin", Device="` + Device + `", DeviceId="minifin-abc", Version="dev", Token="tok1"`
 	if got != want {
 		t.Fatalf("header\n got %s\nwant %s", got, want)
 	}
@@ -607,6 +607,37 @@ func TestSettingsA30HidesPlayerChoice(t *testing.T) {
 	}
 	if rows[len(rows)-1].Label != "Appearance" {
 		t.Fatal("Settings don't end with Appearance")
+	}
+}
+
+// The A30 Settings row toggles Cedar hardware and libavcodec software.
+func TestSettingsA30Decoding(t *testing.T) {
+	t.Setenv("MINIFIN_A30", "1")
+	f := newFakeJellyfin(t)
+	a, _ := testApp(t, f)
+	p := newSettingsPage()
+	a.push(p)
+	p.draw(a)
+	find := func(label string) int {
+		for i, it := range p.rows(a) {
+			if it.Label == label {
+				return i
+			}
+		}
+		t.Fatalf("no %s row", label)
+		return 0
+	}
+	p.list.Sel = find("Decoding")
+	press(a, ui.A)
+	if a.cfg.Decoder != "sw" || a.pl.decoder != "sw" {
+		t.Fatalf("software not selected: cfg=%q players=%q", a.cfg.Decoder, a.pl.decoder)
+	}
+	press(a, ui.A)
+	if a.cfg.Decoder != "" || a.pl.decoder != "cedar" {
+		t.Fatalf("hardware not restored: cfg=%q players=%q", a.cfg.Decoder, a.pl.decoder)
+	}
+	if saved := loadSettings(a.dir); saved.Decoder != "" {
+		t.Fatalf("saved decoder %q", saved.Decoder)
 	}
 }
 
