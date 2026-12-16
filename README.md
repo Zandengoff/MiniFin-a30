@@ -177,6 +177,7 @@ The upstream Go build and tests still apply (`make check`, `make test`,
 - **[zakijss/MiniFin](https://github.com/zakijss/MiniFin)** — the main
   project: Jellyfin client for Miyoo handhelds, full documentation, issues and
   releases. This fork is based on it; all app credits belong there.
+- **Zandengoff** — Miyoo A30 port, packaging and releases
 - [zakijss/MiniDeck](https://github.com/zakijss/MiniDeck) — interface, themes
   and networking library (the A30 fork is vendored at `third_party/minideck`)
 - [zakijss/MiniScale](https://github.com/zakijss/MiniScale) — optional
