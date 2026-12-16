@@ -78,6 +78,7 @@ const (
 	actRestart  action = "restart"
 	actAudio    action = "audio"
 	actSubs     action = "subs"
+	actSeries   action = "series"
 	actDownload action = "download"
 	actNext     action = "next"
 )
@@ -109,6 +110,9 @@ func (p *detailPage) rows(a *app) []ui.Item {
 	}
 	if subs := p.subChoices(a); len(subs) > 1 {
 		out = append(out, ui.Item{Label: "Subtitles", Detail: p.subName(a, subs), Value: actSubs})
+	}
+	if p.it.Type == "Episode" && p.it.SeriesID != "" && !a.offline {
+		out = append(out, ui.Item{Label: "Go to Series", Value: actSeries, Chevron: true})
 	}
 	out = append(out, ui.Item{Label: "Download", Detail: downloadState(a, p.it), Value: actDownload})
 	return out
@@ -324,6 +328,12 @@ func (p *detailPage) handle(a *app, ev ui.Event) bool {
 				p.playNow(a, true)
 			case actAudio, actSubs:
 				p.change(a, v, true)
+			case actSeries:
+				if a.offline {
+					a.scr.Notice(a.input, "Offline", "Series pages need the server.")
+				} else {
+					a.push(newDetail(a, Item{ID: p.it.SeriesID, Name: p.it.SeriesName, Type: "Series"}))
+				}
 			case actDownload:
 				p.download(a)
 			case actNext:

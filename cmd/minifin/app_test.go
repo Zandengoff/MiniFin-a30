@@ -511,6 +511,61 @@ func TestShowPages(t *testing.T) {
 	}
 }
 
+// An episode's page can go to its series from the row after Subtitles.
+func TestEpisodeGoToSeries(t *testing.T) {
+	f := newFakeJellyfin(t)
+	ep := f.byID["ep2"]
+	ep.MediaSources = []MediaSource{{ID: "ms-ep2", MediaStreams: []MediaStream{
+		{Type: "Video", Index: 0}, {Type: "Audio", Index: 1},
+		{Type: "Subtitle", Index: 2, Codec: "srt", DisplayTitle: "English", IsTextSubtitleStream: true},
+		{Type: "Subtitle", Index: 3, Codec: "pgssub", DisplayTitle: "English (PGS)"},
+	}}}
+	f.mu.Lock()
+	f.byID["ep2"] = ep
+	f.mu.Unlock()
+
+	a, _ := testApp(t, f)
+	a.push(newHome(a))
+	d := newDetail(a, ep)
+	a.push(d)
+	a.pump(t, func() bool { return !d.loading })
+	rows := d.rows(a)
+	seriesRow := -1
+	subsRow := -1
+	downloadRow := -1
+	for i, r := range rows {
+		switch r.Label {
+		case "Subtitles":
+			subsRow = i
+		case "Go to Series":
+			seriesRow = i
+		case "Download":
+			downloadRow = i
+		}
+	}
+	if seriesRow < 0 || seriesRow != subsRow+1 || seriesRow != downloadRow-1 {
+		t.Fatalf("rows %+v: subtitles %d, Go to Series %d, download %d", rows, subsRow, seriesRow, downloadRow)
+	}
+	// Offline, an episode has no way to open a series page that needs the server.
+	a.offline = true
+	for _, r := range d.rows(a) {
+		if r.Label == "Go to Series" {
+			t.Fatalf("offline rows still have Go to Series: %+v", d.rows(a))
+		}
+	}
+	a.offline = false
+	d.list.Sel = seriesRow
+	press(a, ui.A)
+	s, ok := a.top().(*detailPage)
+	if !ok || s.it.ID != "sh1" || s.it.Type != "Series" {
+		t.Fatalf("after Go to Series: %T %+v", a.top(), a.top())
+	}
+	a.pump(t, func() bool { return !s.loading })
+	if s.it.Name != "Static Gardens" || len(s.seasons) == 0 {
+		t.Fatalf("series page: %+v", s.it)
+	}
+}
+
 // Track choice follows the setting and the server's defaults.
 func TestPickStreams(t *testing.T) {
 	it := sampleMovies()[0]
