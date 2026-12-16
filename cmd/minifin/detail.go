@@ -202,7 +202,7 @@ func downloadState(a *app, it Item) string {
 	case dlRunning:
 		s := fmt.Sprintf("%d %%", int(dl.Progress()*100))
 		if dl.liveSpeedSet {
-			s += " · " + speedText(dl.liveSpeed)
+			s = speedText(dl.liveSpeed) + " · " + s
 		}
 		return s
 	case dlQueued:

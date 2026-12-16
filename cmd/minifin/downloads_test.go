@@ -109,10 +109,13 @@ func TestDownloadLiveSpeedStatus(t *testing.T) {
 		t.Fatalf("live progress = %v, want 0.5", p)
 	}
 	got := dlStatus(dl)
-	for _, want := range []string{"Downloading", "50 %", "2 MB/s", "1.2 GB"} {
+	for _, want := range []string{"Downloading", "2 MB/s", "50 %", "1.2 GB"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("status %q missing %q", got, want)
 		}
+	}
+	if strings.Index(got, "2 MB/s") > strings.Index(got, "50 %") {
+		t.Fatalf("speed should come before percentage: %q", got)
 	}
 	dl.clearLive()
 	if got := dlStatus(dl); strings.Contains(got, "/s") || int(dl.Progress()*100) != 0 {

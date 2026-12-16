@@ -325,11 +325,11 @@ func dlStatus(dl Download) string {
 		}
 		return s
 	case dlRunning:
-		s := fmt.Sprintf("Downloading · %d %%", int(dl.Progress()*100))
+		s := "Downloading"
 		if dl.liveSpeedSet {
 			s += " · " + speedText(dl.liveSpeed)
 		}
-		return s + " of " + sizeText(dl.Need)
+		return fmt.Sprintf("%s · %d %% of %s", s, int(dl.Progress()*100), sizeText(dl.Need))
 	case dlQueued:
 		if dl.Reason != "" {
 			return dl.Reason
