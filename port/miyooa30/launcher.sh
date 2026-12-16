@@ -34,6 +34,12 @@ if [ -f "$SPRUCE_SHARED" ]; then
 fi
 export LD_LIBRARY_PATH="/usr/miyoo/lib:/usr/miyoo/lib/sdl2:/usr/lib:$GAME_DIR/lib:$LD_LIBRARY_PATH"
 export SDL_AUDIODRIVER=alsa
+# Follow SpruceOS's USB audio route when one is recorded. The system handles
+# detection and the DAC mixer; MiniFin only opens the card Spruce routed to.
+if [ -s /tmp/usb_audio_route ]; then
+    read -r USB_CARD USB_DEV _ < /tmp/usb_audio_route
+    [ -n "$USB_CARD" ] && [ -n "$USB_DEV" ] && export AUDIODEV="plughw:${USB_CARD},${USB_DEV}"
+fi
 # the A30 stick daemon: d-pad mode while the app runs
 killall -q -USR2 joystickinput 2>/dev/null
 # Keep the log small: start afresh once it passes 64 KB.
