@@ -12,6 +12,7 @@ Contents:
     App/MiniFin/minifin
     App/MiniFin/minifin-player
     App/MiniFin/version.txt
+    App/MiniFin/usb-audio.conf
     App/MiniFin/README.txt
     App/MiniFin/BUILD.txt
     App/MiniFin/lib/        libvdecoder.so, libVE.so, libvideoengine.so, libawh264.so
@@ -106,6 +107,7 @@ def main():
          os.path.join(app, "licenses", "minifin-player-NOTICE"), 0o644)
 
     copy(os.path.join(here, "launcher.sh"), os.path.join(app, "launch.sh"), 0o755)
+    copy(os.path.join(here, "usb-audio.conf"), os.path.join(app, "usb-audio.conf"), 0o644)
     copy(os.path.join(here, "README.txt"), os.path.join(app, "README.txt"), 0o644)
 
     binary_md5 = md5(binary)

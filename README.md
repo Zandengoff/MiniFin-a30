@@ -39,7 +39,8 @@ server setup, usage, screenshots and releases, see the main project:
   the CPU if the Cedar libraries or driver are unavailable.
 - The 640×480 logical UI and video frame are rotated 90° counter-clockwise
   onto the A30's 480×640 portrait framebuffer.
-- Sound plays through SDL2's ALSA backend.
+- Sound plays through SDL2's ALSA backend, with USB DAC detection and mixer
+  volume control enabled by default (`usb-audio.conf` can disable it).
 - The Mini/Onion build is left intact: A30-specific code is behind the `a30`
   build tag and `MINIFIN_A30`; the player backends live in separate A30
   source files.
@@ -59,7 +60,9 @@ server setup, usage, screenshots and releases, see the main project:
   itself, so no FFmpeg shared libraries are needed on the card.
 - Portrait display output for both the Go UI and `minifin-player` directly to
   `/dev/fb0`, including OSD and video scaling.
-- SDL2/ALSA audio output.
+- SDL2/ALSA audio, with the launcher routing to an attached USB DAC and the
+  player's Up/Down keys driving the DAC mixer. Set `USB_AUDIO=0` in
+  `App/MiniFin/usb-audio.conf` to disable USB audio.
 - A30 pad lookup on whichever evdev node carries the buttons, spruceOS timezone
   handling, `lo` setup for the local video relay, MiniScale proxy defaults
   and stick-daemon d-pad mode while running.
@@ -99,6 +102,7 @@ App/
     config.json
     icon.png
     launch.sh
+    usb-audio.conf  # USB_AUDIO=1 by default; set 0 to use internal audio
     README.txt
     BUILD.txt
     minifin
@@ -108,8 +112,8 @@ App/
     licenses/
 ```
 
-Settings and logs stay in `App/MiniFin/`; the last run is `minifin.log` (the
-previous one is `minifin.log.old`). Downloads go to
+Settings, `usb-audio.conf` and logs stay in `App/MiniFin/`; the last run is
+`minifin.log` (the previous one is `minifin.log.old`). Downloads go to
 `/mnt/SDCARD/Roms/MEDIA/MiniFin/` by default, or to
 `App/MiniFin/downloads/` when Settings → Downloads folder is set to App
 folder. The bundled `README.txt` carries the on-device instructions.
@@ -170,6 +174,9 @@ The upstream Go build and tests still apply (`make check`, `make test`,
 - The A30 has no Onion `ffplay`; MiniFin's player is `minifin-player`.
 - A Jellyfin 10.9+ server with transcoding enabled is required; MiniFin asks
   for H.264 up to 640×480 at 30 fps and AAC stereo.
+- USB audio needs the A30's USB-C port in host mode (a boot-config change)
+  and a self-powered DAC, because the port does not supply 5 V. See
+  [`docs/USB-AUDIO.md`](docs/USB-AUDIO.md).
 - Only the Miyoo A30 on spruceOS is supported by this fork.
 
 ## Main project and credits

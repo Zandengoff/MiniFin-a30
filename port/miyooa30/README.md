@@ -16,7 +16,8 @@ All paths are relative to the repository root.
 | `port/miyooa30/build.sh` | builds the Go app and the player in Docker, then packages the release |
 | `port/miyooa30/package.py` | stages `dist/a30/App/MiniFin/` in the spruceOS App layout and writes `MiniFin-A30.zip` |
 | `port/miyooa30/config.json` | SpruceOS app-menu entry (`App/MiniFin/config.json`) |
-| `port/miyooa30/launcher.sh` | packaged as `launch.sh`; sets up the runtime environment and starts MiniFin |
+| `port/miyooa30/launcher.sh` | packaged as `launch.sh`; sets up the runtime environment, routes USB audio and starts MiniFin |
+| `port/miyooa30/usb-audio.conf` | packaged as `usb-audio.conf`; `USB_AUDIO=1` by default, set `0` to disable USB audio |
 | `port/miyooa30/README.txt` | user-facing install and controls text bundled in the zip |
 | `port/miyooa30/deploy.sh` | copies an existing `dist/a30/` to a device over SSH |
 | `port/miyooa30/harness.sh` | drives the device's ports launcher over SSH for testing |
@@ -82,6 +83,7 @@ App/
     config.json
     icon.png
     launch.sh
+    usb-audio.conf
     README.txt
     BUILD.txt
     minifin
@@ -110,6 +112,13 @@ runs, and rotates the log at 64 KB.
 By default downloads go to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` (the same
 MEDIA folder GVU scans); **Settings → Downloads folder** can switch new
 downloads to `App/MiniFin/downloads/`.
+
+USB audio is enabled by default. When a `USB-Audio` ALSA card is present, the
+launcher routes SDL2 to it, sets its mixer to 50%, and the player's Up/Down
+keys control that mixer. Edit `App/MiniFin/usb-audio.conf` and set
+`USB_AUDIO=0` to disable USB audio and use the internal codec; see
+[`docs/USB-AUDIO.md`](../../docs/USB-AUDIO.md) for the USB-C host-mode
+requirement.
 
 `App/MiniFin/lib/` carries the optional Cedar hardware decoder libraries. The
 static player links FFmpeg 7.1 itself, so no FFmpeg shared libraries are

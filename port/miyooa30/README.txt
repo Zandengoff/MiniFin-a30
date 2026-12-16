@@ -12,6 +12,7 @@ Install (spruceOS):
        /mnt/SDCARD/App/MiniFin/config.json
        /mnt/SDCARD/App/MiniFin/icon.png
        /mnt/SDCARD/App/MiniFin/launch.sh
+       /mnt/SDCARD/App/MiniFin/usb-audio.conf
        /mnt/SDCARD/App/MiniFin/minifin
        /mnt/SDCARD/App/MiniFin/minifin-player
        /mnt/SDCARD/App/MiniFin/README.txt
@@ -64,6 +65,15 @@ Video playback:
 
   Settings > Video player offers ffplay too, but there is no Onion ffplay
   on the A30; leave it on minifin-player.
+
+USB audio:
+
+  USB DAC audio is enabled by default. When a USB-Audio card is attached,
+  MiniFin routes sound to it, sets its mixer to 50%, and Up/Down control the
+  DAC mixer. To disable USB audio and always use the A30's internal audio,
+  edit App/MiniFin/usb-audio.conf and set USB_AUDIO=0, then restart MiniFin.
+  The A30's USB-C port must be in host mode and the DAC self-powered; see
+  docs/USB-AUDIO.md in the repository.
 
 Downloads:
 
