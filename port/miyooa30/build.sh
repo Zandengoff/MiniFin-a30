@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build MiniFin and minifin-player for the Miyoo A30, then package them in
-# the A30PORTS layout.
+# the spruceOS App layout (App/MiniFin/).
 #
 #   sh port/miyooa30/build.sh                 # VERSION=dev, dist/a30 + MiniFin-A30.zip
 #   VERSION=1.0.3 sh port/miyooa30/build.sh

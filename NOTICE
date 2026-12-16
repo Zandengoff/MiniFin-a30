@@ -17,8 +17,11 @@ includes; in short:
   3-Clause licence (licenses/golang-x-*-LICENSE).
 
 MiniFin talks to Jellyfin servers through Jellyfin's public HTTP API. It
-includes no Jellyfin code. Jellyfin is a trademark of its owners; MiniFin
-is not made by or affiliated with the Jellyfin project or Miyoo.
+includes no Jellyfin code. The A30 app icon uses the Jellyfin logo from
+jellyfin/jellyfin-ux, copyright Jellyfin contributors, Creative Commons
+Attribution-ShareAlike 4.0 (licenses/jellyfin-ux-CC-BY-SA-4.0). Jellyfin is
+a trademark of its owners; MiniFin is not made by or affiliated with the
+Jellyfin project or Miyoo.
 
 minifin-player (player/ in this repository) is a separate program under
 the GNU General Public License, version 2 or later, because on the Mini it

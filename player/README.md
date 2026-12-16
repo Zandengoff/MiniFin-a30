@@ -208,7 +208,7 @@ FFmpeg 7.1.x is built as static libraries and linked into `minifin-player`.
 FFmpeg itself is linked into the player, so it does not depend on FFmpeg from
 the firmware. The optional Cedar hardware decoder libraries
 (`libvdecoder.so`, `libVE.so`, `libvideoengine.so`, `libawh264.so`) live in
-`MiniFin/lib`. SDL2 still comes from the device. The A30 player uses the
+`App/MiniFin/lib`. SDL2 still comes from the device. The A30 player uses the
 FFmpeg 7 send/receive decode API and an AVBSF-free H.264 path; MPEG-TS from
 MiniFin's relay is already Annex B, and MP4 is demuxed by libavformat.
 

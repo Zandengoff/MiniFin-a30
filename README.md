@@ -55,7 +55,7 @@ server setup, usage, screenshots and releases, see the main project:
   (libavcodec); `MINIFIN_DECODER=sw` forces software and
   `MINIFIN_DECODER=cedar` selects the Cedar path when available.
 - CedarX decoder libraries (`libvdecoder`, `libVE`, `libvideoengine`,
-  `libawh264`) bundled in `MiniFin/lib/`; the static player links FFmpeg 7.1.1
+  `libawh264`) bundled in `App/MiniFin/lib/`; the static player links FFmpeg 7.1.1
   itself, so no FFmpeg shared libraries are needed on the card.
 - Portrait display output for both the Go UI and `minifin-player` directly to
   `/dev/fb0`, including OSD and video scaling.
@@ -63,8 +63,12 @@ server setup, usage, screenshots and releases, see the main project:
 - A30 pad lookup on whichever evdev node carries the buttons, spruceOS timezone
   handling, `lo` setup for the local video relay, MiniScale proxy defaults
   and stick-daemon d-pad mode while running.
-- A30PORTS packaging with launcher, bundled device `README.txt`, licences and
-  `BUILD.txt`.
+- SpruceOS App packaging under `/mnt/SDCARD/App/MiniFin/` (`config.json`,
+  icon, launcher, bundled device `README.txt`, licences and `BUILD.txt`), so
+  it launches from the spruceOS app menu instead of Games → Ports.
+- Downloads go to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` by default (the MEDIA
+  folder GVU scans); Settings → Downloads folder can switch them to the app
+  folder.
 
 For the app's browsing, streaming, downloads, Quick Connect, themes and other
 features, see the [main project README](https://github.com/zakijss/MiniFin#readme).
@@ -77,12 +81,12 @@ features, see the [main project README](https://github.com/zakijss/MiniFin#readm
 | --- | --- |
 | Device | Miyoo A30 running spruceOS, with Wi-Fi |
 | Server | Jellyfin 10.9 or later, allowed to transcode video |
-| Card | SD card with `/mnt/SDCARD/Roms/A30PORTS/` |
+| Card | SD card with `/mnt/SDCARD/App/` |
 
 1. Download `MiniFin-A30.zip` from this repository's
    [Releases](https://github.com/Zandengoff/MiniFin-a30/releases).
-2. Extract it into `/mnt/SDCARD/Roms/A30PORTS/`.
-3. Launch **MiniFin** from **Games → Ports**.
+2. Extract it onto the SD card root; the archive contains `App/MiniFin/`.
+3. Launch **MiniFin** from the **spruceOS app menu**.
 4. On first start, approve the Quick Connect code on your phone or sign in
    with a user name and password. If the server is reachable only through
    Tailscale, WireGuard or NetBird, start MiniScale first.
@@ -90,22 +94,25 @@ features, see the [main project README](https://github.com/zakijss/MiniFin#readm
 Expected layout:
 
 ```
-A30PORTS/
-  MiniFin.sh
-  README.txt
-  BUILD.txt
+App/
   MiniFin/
+    config.json
+    icon.png
+    launch.sh
+    README.txt
+    BUILD.txt
     minifin
     minifin-player
     version.txt
-    README.txt
     lib/            # optional Cedar hardware decoder libraries
     licenses/
 ```
 
-Settings, downloads and logs stay in `MiniFin/`; the last run is
-`minifin.log` (the previous one is `minifin.log.old`). The bundled
-`README.txt` carries the on-device instructions.
+Settings and logs stay in `App/MiniFin/`; the last run is `minifin.log` (the
+previous one is `minifin.log.old`). Downloads go to
+`/mnt/SDCARD/Roms/MEDIA/MiniFin/` by default, or to
+`App/MiniFin/downloads/` when Settings → Downloads folder is set to App
+folder. The bundled `README.txt` carries the on-device instructions.
 
 ## Controls
 
@@ -154,6 +161,9 @@ The upstream Go build and tests still apply (`make check`, `make test`,
 
 - This is a work-in-progress port; expect rough edges and verify behaviour on
   your own device.
+- MiniFin stores downloads in its own segmented format (`meta.json` plus
+  `.ts` parts), so GVU scanning `/mnt/SDCARD/Roms/MEDIA/` won't list them as
+  regular video files even though they live in that folder.
 - The Cedar hardware decoder is optional and uses the vendor kernel's
   `/dev/cedar_dev` interface. If it cannot be opened, playback falls back to
   libavcodec on the CPU, which uses more of the A30's limited CPU.
@@ -186,4 +196,4 @@ MiniFin (the app) is MIT; see [`LICENSE`](LICENSE). `minifin-player` in
 GPL licensing on some targets; its source is in this repository. Third-party
 components are listed in [`NOTICE`](NOTICE) and
 [`player/NOTICE`](player/NOTICE), and the release zip carries the licences in
-`MiniFin/licenses/`.
+`App/MiniFin/licenses/`.

@@ -101,6 +101,50 @@ func TestDownloadWhole(t *testing.T) {
 	}
 }
 
+// While a download runs, its status shows live progress and network speed.
+func TestDownloadLiveSpeedStatus(t *testing.T) {
+	dl := Download{State: dlRunning, Item: shortItem(), Need: 1200 << 20,
+		liveCovered: 60, liveSpeed: 2 << 20, liveSpeedSet: true}
+	if p := dl.Progress(); p != 0.5 {
+		t.Fatalf("live progress = %v, want 0.5", p)
+	}
+	got := dlStatus(dl)
+	for _, want := range []string{"Downloading", "50 %", "2 MB/s", "1.2 GB"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("status %q missing %q", got, want)
+		}
+	}
+	dl.clearLive()
+	if got := dlStatus(dl); strings.Contains(got, "/s") || int(dl.Progress()*100) != 0 {
+		t.Fatalf("after clearLive: %q, progress %v", got, dl.Progress())
+	}
+}
+
+func TestSpeedTextAndRate(t *testing.T) {
+	for n, want := range map[int64]string{
+		0:             "0 KB/s",
+		512:           "512 B/s",
+		820 << 10:     "820 KB/s",
+		2 << 20:       "2 MB/s",
+		24 << 20 / 10: "2.4 MB/s",
+		1 << 30:       "1 GB/s",
+	} {
+		if got := speedText(n); got != want {
+			t.Errorf("speedText(%d) = %q, want %q", n, got, want)
+		}
+	}
+	if got := nextRate(0, 1<<20, time.Second); got != 1<<20 {
+		t.Fatalf("first rate = %d", got)
+	}
+	rate := int64(1 << 20)
+	if got := nextRate(rate, 0, time.Second); got != int64(0.6*float64(rate)) {
+		t.Fatalf("decayed rate = %d", got)
+	}
+	if got := nextRate(123, 999, 0); got != 123 {
+		t.Fatalf("zero-elapsed rate = %d", got)
+	}
+}
+
 // A download uses the audio and subtitle chosen on the video page, not
 // the server's defaults.
 func TestDownloadUsesSelectedTracks(t *testing.T) {

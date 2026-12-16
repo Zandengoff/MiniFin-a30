@@ -45,8 +45,9 @@ type Settings struct {
 	// Subtitles is "" (the server's choice, from the user's Jellyfin
 	// settings), "off" or "on".
 	Subtitles string `json:"subtitles,omitempty"`
-	// Downloads is "" (the app's folder) or "videos" (Videos/MiniFin on
-	// the card).
+	// Downloads is "" (the MEDIA folder on the A30, the app's folder
+	// elsewhere), "app" (the app's folder) or "videos" (the card's media
+	// folder; the legacy value for that choice).
 	Downloads string `json:"downloads,omitempty"`
 	// Player is "" (minifin-player when installed) or "ffplay".
 	Player string `json:"player,omitempty"`
@@ -64,16 +65,27 @@ func (s Settings) kbps() int {
 	return 1200
 }
 
-// downloadDir is where new downloads go.
-func (s Settings) downloadDir(app string) string {
+// downloadDir is where new downloads go. On the A30 that is the MEDIA
+// folder by default, so downloaded videos sit with the card's other media;
+// "app" keeps them in the app's own folder instead.
+func (s Settings) downloadDir(app string, a30 bool) string {
+	if s.Downloads == "app" {
+		return filepath.Join(app, "downloads")
+	}
+	if a30 {
+		return mediaDir
+	}
 	if s.Downloads == "videos" {
 		return videosDir
 	}
 	return filepath.Join(app, "downloads")
 }
 
-// videosDir is the other choice for downloads: a folder of its own on the
-// card, outside the app.
+// mediaDir is the A30's MEDIA folder: the same tree GVU scans for videos.
+var mediaDir = "/mnt/SDCARD/Roms/MEDIA/MiniFin"
+
+// videosDir is the other choice for downloads on the upstream Mini/Onion
+// build: a folder of its own on the card, outside the app.
 var videosDir = "/mnt/SDCARD/Videos/MiniFin"
 
 func loadSettings(dir string) Settings {
@@ -205,10 +217,26 @@ func newApp(scr *ui.Screen, input <-chan ui.Event, dir string) *app {
 	a.img = newImages(func(ctx context.Context, k imgKey) ([]byte, error) {
 		return a.c.fetch(ctx, a.c.ImageURL(k.id, k.kind, k.tag, k.w, k.h), 4<<20)
 	}, disk, a.poke)
-	a.dl = openDownloads(a.cfg.downloadDir(dir), a.c, a.cfg.kbps)
-	if a.cfg.Downloads == "videos" { // the app folder's downloads still play
-		a.dl.SetDir(filepath.Join(dir, "downloads"))
-		a.dl.SetDir(videosDir)
+	target := a.cfg.downloadDir(dir, onA30())
+	a.dl = openDownloads(target, a.c, a.cfg.kbps)
+	// Downloads kept in the other folders still play; only new ones go to
+	// the chosen folder.
+	others := []string{filepath.Join(dir, "downloads"), videosDir}
+	if onA30() {
+		others = append(others, mediaDir)
+	}
+	moved := false
+	for _, old := range others {
+		if old == target {
+			continue
+		}
+		if _, err := os.Stat(old); err == nil {
+			a.dl.SetDir(old)
+			moved = true
+		}
+	}
+	if moved {
+		a.dl.SetDir(target)
 	}
 	a.dl.changed = a.poke
 	a.dl.poster = a.savePoster

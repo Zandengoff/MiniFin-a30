@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """Package a MiniFin A30 build into a release zip.
 
-The archive uses the A30PORTS layout: the launcher sits next to the
-``MiniFin/`` folder holding the binaries, the optional Cedar libraries,
-the licences and the device README.
+The archive uses the spruceOS App layout. Unzip it onto the SD card root to
+create ``/mnt/SDCARD/App/MiniFin/``; spruceOS lists it in the app menu using
+``config.json``.
 
 Contents:
-    MiniFin.sh
-    README.txt
-    MiniFin/minifin
-    MiniFin/minifin-player
-    MiniFin/version.txt
-    MiniFin/README.txt
-    MiniFin/lib/        libvdecoder.so, libVE.so, libvideoengine.so, libawh264.so
-    MiniFin/licenses/
-    BUILD.txt
+    App/MiniFin/config.json
+    App/MiniFin/icon.png
+    App/MiniFin/launch.sh
+    App/MiniFin/minifin
+    App/MiniFin/minifin-player
+    App/MiniFin/version.txt
+    App/MiniFin/README.txt
+    App/MiniFin/BUILD.txt
+    App/MiniFin/lib/        libvdecoder.so, libVE.so, libvideoengine.so, libawh264.so
+    App/MiniFin/licenses/
 
 Usage: package.py VERSION
 """
@@ -26,7 +27,6 @@ import time
 import zipfile
 
 GAME_DIR = "MiniFin"
-LAUNCHER_NAME = "MiniFin.sh"
 
 
 def fail(msg):
@@ -70,10 +70,12 @@ def main():
             return fail("%s isn't version %s: rebuild with VERSION=%s" % (binary, version, version))
 
     dist = os.path.join(root, "dist", "a30")
-    app = os.path.join(dist, GAME_DIR)
+    app = os.path.join(dist, "App", GAME_DIR)
     shutil.rmtree(dist, ignore_errors=True)
     os.makedirs(os.path.join(app, "licenses"), exist_ok=True)
 
+    copy(os.path.join(here, "config.json"), os.path.join(app, "config.json"), 0o644)
+    copy(os.path.join(here, "icon.png"), os.path.join(app, "icon.png"), 0o644)
     copy(binary, os.path.join(app, "minifin"), 0o755)
     copy(player, os.path.join(app, "minifin-player"), 0o755)
     with open(os.path.join(app, "version.txt"), "w") as f:
@@ -103,15 +105,14 @@ def main():
     copy(os.path.join(root, "player", "NOTICE"),
          os.path.join(app, "licenses", "minifin-player-NOTICE"), 0o644)
 
-    copy(os.path.join(here, "launcher.sh"), os.path.join(dist, LAUNCHER_NAME), 0o755)
-    copy(os.path.join(here, "README.txt"), os.path.join(dist, "README.txt"), 0o644)
+    copy(os.path.join(here, "launcher.sh"), os.path.join(app, "launch.sh"), 0o755)
     copy(os.path.join(here, "README.txt"), os.path.join(app, "README.txt"), 0o644)
 
     binary_md5 = md5(binary)
     binary_size = os.path.getsize(binary)
     player_md5 = md5(player)
     player_size = os.path.getsize(player)
-    with open(os.path.join(dist, "BUILD.txt"), "w") as f:
+    with open(os.path.join(app, "BUILD.txt"), "w") as f:
         f.write(
             f"MiniFin A30 build\n"
             f"version {version}\n"

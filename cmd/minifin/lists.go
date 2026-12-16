@@ -325,7 +325,11 @@ func dlStatus(dl Download) string {
 		}
 		return s
 	case dlRunning:
-		return fmt.Sprintf("Downloading · %d %% of %s", int(dl.Progress()*100), sizeText(dl.Need))
+		s := fmt.Sprintf("Downloading · %d %%", int(dl.Progress()*100))
+		if dl.liveSpeedSet {
+			s += " · " + speedText(dl.liveSpeed)
+		}
+		return s + " of " + sizeText(dl.Need)
 	case dlQueued:
 		if dl.Reason != "" {
 			return dl.Reason
@@ -370,7 +374,7 @@ func (p *downloadsPage) draw(a *app) {
 		used += dl.Bytes()
 	}
 	sub := sizeText(used) + " on the card"
-	if free := cardFree(a.cfg.downloadDir(a.dir)); free >= 0 {
+	if free := cardFree(a.cfg.downloadDir(a.dir, onA30())); free >= 0 {
 		sub += " · " + sizeText(free) + " free"
 	}
 	title := "Downloads"

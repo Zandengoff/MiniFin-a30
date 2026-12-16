@@ -126,6 +126,21 @@ func sizeText(n int64) string {
 	return "0 MB"
 }
 
+// speedText writes a transfer rate: "820 KB/s", "2.4 MB/s".
+func speedText(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<30)), ".0") + " GB/s"
+	case n >= 1<<20:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<20)), ".0") + " MB/s"
+	case n >= 1<<10:
+		return fmt.Sprintf("%d KB/s", n>>10)
+	case n > 0:
+		return fmt.Sprintf("%d B/s", n)
+	}
+	return "0 KB/s"
+}
+
 // wrapLines wraps text to w in f, at most max lines, the last one cut
 // with an ellipsis if more is left.
 func wrapLines(f font.Face, text string, w, max int) []string {

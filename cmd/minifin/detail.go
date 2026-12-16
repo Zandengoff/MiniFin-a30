@@ -196,7 +196,11 @@ func downloadState(a *app, it Item) string {
 	case dlDone:
 		return "On the card"
 	case dlRunning:
-		return fmt.Sprintf("%d %%", int(dl.Progress()*100))
+		s := fmt.Sprintf("%d %%", int(dl.Progress()*100))
+		if dl.liveSpeedSet {
+			s += " · " + speedText(dl.liveSpeed)
+		}
+		return s
 	case dlQueued:
 		return "Waiting"
 	case dlPaused:

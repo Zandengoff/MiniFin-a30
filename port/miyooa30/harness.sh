@@ -4,17 +4,17 @@
 # `minifin`.
 #
 #   harness.sh status
-#   harness.sh start [CMD]   (default: sh /mnt/SDCARD/Roms/A30PORTS/MiniFin.sh)
+#   harness.sh start [CMD]   (default: sh /mnt/SDCARD/App/MiniFin/launch.sh)
 #   harness.sh stop
-#   harness.sh log [N]       (tail MiniFin/minifin.log)
+#   harness.sh log [N]       (tail App/MiniFin/minifin.log)
 #
 # Env: A30_GAME_CMD, A30_GAME_PROC (default minifin), A30_GAME_DIR.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SSHX="${SSHX:-/home/zan/a30build/sshx}"
 GAME_PROC="${A30_GAME_PROC:-minifin}"
-GAME_DIR="${A30_GAME_DIR:-/mnt/SDCARD/Roms/A30PORTS/MiniFin}"
-GAME_CMD="${A30_GAME_CMD:-sh /mnt/SDCARD/Roms/A30PORTS/MiniFin.sh}"
+GAME_DIR="${A30_GAME_DIR:-/mnt/SDCARD/App/MiniFin}"
+GAME_CMD="${A30_GAME_CMD:-sh /mnt/SDCARD/App/MiniFin/launch.sh}"
 
 run() { python3 "$SSHX" "$1"; }
 runq() { local out; out="$(python3 "$SSHX" "$1" 2>/dev/null)"; printf '%s' "$out" | tr -d '\r' | tr '\n\t' '  ' | sed -e 's/[[:space:]]\{1,\}/ /g' -e 's/^ //' -e 's/ $//'; }

@@ -14,8 +14,9 @@ All paths are relative to the repository root.
 | Path | Purpose |
 | --- | --- |
 | `port/miyooa30/build.sh` | builds the Go app and the player in Docker, then packages the release |
-| `port/miyooa30/package.py` | stages `dist/a30/` in the A30PORTS layout and writes `MiniFin-A30.zip` + `BUILD.txt` |
-| `port/miyooa30/launcher.sh` | packaged as `MiniFin.sh`; sets up the runtime environment and starts MiniFin |
+| `port/miyooa30/package.py` | stages `dist/a30/App/MiniFin/` in the spruceOS App layout and writes `MiniFin-A30.zip` |
+| `port/miyooa30/config.json` | SpruceOS app-menu entry (`App/MiniFin/config.json`) |
+| `port/miyooa30/launcher.sh` | packaged as `launch.sh`; sets up the runtime environment and starts MiniFin |
 | `port/miyooa30/README.txt` | user-facing install and controls text bundled in the zip |
 | `port/miyooa30/deploy.sh` | copies an existing `dist/a30/` to a device over SSH |
 | `port/miyooa30/harness.sh` | drives the device's ports launcher over SSH for testing |
@@ -56,10 +57,11 @@ The script:
    `build/a30/minifin-player`;
 3. copies the Cedar libraries from `player/cedar/lib/` into `build/a30/lib/`;
 4. runs `port/miyooa30/package.py`, which writes the staged tree in
-   `dist/a30/` and `MiniFin-A30.zip` in the repository root.
+   `dist/a30/App/MiniFin/` and `MiniFin-A30.zip` in the repository root.
 
-Both `build/` and `dist/` and `*.zip` are git-ignored. `BUILD.txt` in the zip
-records the version, binary and player MD5/size, and the packaging time.
+Both `build/` and `dist/` and `*.zip` are git-ignored. `BUILD.txt` in the
+app folder records the version, binary and player MD5/size, and the packaging
+time.
 Useful overrides: `VERSION`, `GO_IMAGE`.
 
 Upstream checks and tests still work:
@@ -72,18 +74,19 @@ make -C player test             # host player tests
 
 ## 3. Install
 
-Extract `MiniFin-A30.zip` into `/mnt/SDCARD/Roms/A30PORTS/`:
+Extract `MiniFin-A30.zip` onto the SD card root; it contains `App/MiniFin/`:
 
 ```
-A30PORTS/
-  MiniFin.sh
-  README.txt
-  BUILD.txt
+App/
   MiniFin/
+    config.json
+    icon.png
+    launch.sh
+    README.txt
+    BUILD.txt
     minifin
     minifin-player
     version.txt
-    README.txt
     lib/
       libvdecoder.so
       libVE.so
@@ -97,14 +100,18 @@ A30PORTS/
       ...
 ```
 
-Launch it from **Games → Ports**. The launcher (`MiniFin.sh`) sets
-`HOME` to the `MiniFin/` folder, `MINIFIN_A30=1`, the device key path
+Launch it from the **spruceOS app menu**. The launcher (`launch.sh`) sets
+`HOME` to `/mnt/SDCARD/App/MiniFin/`, `MINIFIN_A30=1`, the device key path
 (`MINIDECK_DEVKEY`), MiniScale's local proxy addresses, and brings up `lo`
 for MiniFin's video relay. It also copies spruceOS's timezone from
 `shared-system.json`, switches the stick daemon to d-pad mode while the app
 runs, and rotates the log at 64 KB.
 
-`MiniFin/lib/` carries the optional Cedar hardware decoder libraries. The
+By default downloads go to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` (the same
+MEDIA folder GVU scans); **Settings → Downloads folder** can switch new
+downloads to `App/MiniFin/downloads/`.
+
+`App/MiniFin/lib/` carries the optional Cedar hardware decoder libraries. The
 static player links FFmpeg 7.1 itself, so no FFmpeg shared libraries are
 needed on the card. Settings → Decoding switches between Hardware (Cedar VE,
 software fallback) and Software (libavcodec on the CPU); `MINIFIN_DECODER=sw`
@@ -117,8 +124,8 @@ For development, copy the staged tree without re-zipping:
 A30_HOST=spruce@192.168.0.119 ./port/miyooa30/deploy.sh
 ```
 
-Settings, the sign-in, downloads and logs in `MiniFin/` are left alone;
-`A30_DEST` overrides the default `/mnt/SDCARD/Roms/A30PORTS/`.
+Settings, the sign-in and logs in `App/MiniFin/` are left alone;
+`A30_DEST` overrides the default `/mnt/SDCARD/App/MiniFin/`.
 
 ## Controls
 

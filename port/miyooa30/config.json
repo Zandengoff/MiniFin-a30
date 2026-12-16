@@ -1,0 +1,7 @@
+{
+  "label": "MiniFin",
+  "icon": "icon.png",
+  "launch": "launch.sh",
+  "description": "Movies and shows from your Jellyfin server",
+  "hideInSimpleMode": false
+}

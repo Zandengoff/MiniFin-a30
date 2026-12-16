@@ -79,6 +79,10 @@ type Download struct {
 	Played      bool      `json:"played,omitempty"`
 
 	dir string
+	// Live transfer state while a part downloads; never saved.
+	liveCovered  float64
+	liveSpeed    int64
+	liveSpeedSet bool
 }
 
 // Covered is how many seconds of the video are on the card.
@@ -104,9 +108,27 @@ func (d Download) Progress() float64 {
 		return 1
 	}
 	if rt := d.Item.Runtime(); rt > 0 {
-		return min(1, d.Covered()/rt)
+		return min(1, max(d.Covered(), d.liveCovered)/rt)
 	}
 	return 0
+}
+
+// clearLive forgets the live progress and speed shown while downloading.
+func (dl *Download) clearLive() {
+	dl.liveCovered, dl.liveSpeed, dl.liveSpeedSet = 0, 0, false
+}
+
+// nextRate smooths a transfer rate: a new sample is blended with the
+// previous one so bursts don't make the display jump.
+func nextRate(prev, bytes int64, elapsed time.Duration) int64 {
+	if elapsed <= 0 {
+		return prev
+	}
+	inst := float64(bytes) / elapsed.Seconds()
+	if prev <= 0 {
+		return int64(inst)
+	}
+	return int64(0.6*float64(prev) + 0.4*inst)
 }
 
 // downloads keeps the list and runs the downloads.
@@ -383,6 +405,7 @@ func (d *downloads) Toggle(id string) {
 	switch dl.State {
 	case dlQueued, dlRunning:
 		dl.State, dl.Reason = dlPaused, "Paused"
+		dl.clearLive()
 		if d.active == id && d.cancel != nil {
 			d.cancel()
 		}
@@ -467,6 +490,7 @@ func (d *downloads) Run() {
 			ctx, d.cancel = context.WithCancel(context.Background())
 			d.active = dl.ID
 			dl.State = dlRunning
+			dl.clearLive()
 			dl.save()
 		}
 		d.mu.Unlock()
@@ -479,6 +503,7 @@ func (d *downloads) Run() {
 		err := d.fetch(ctx, dl)
 		d.mu.Lock()
 		d.active, d.cancel = "", nil
+		dl.clearLive()
 		stopped := d.stopped
 		switch {
 		case err == nil:
@@ -631,6 +656,11 @@ func (d *downloads) fetchPart(ctx context.Context, dl *Download, start90 int64) 
 	if resp.StatusCode != http.StatusOK {
 		return &httpError{Status: resp.StatusCode}
 	}
+	defer func() {
+		d.mu.Lock()
+		dl.clearLive()
+		d.mu.Unlock()
+	}()
 	name := fmt.Sprintf("part%d.ts", len(dl.Parts))
 	path := filepath.Join(dl.dir, name)
 	f, err := os.Create(path)
@@ -668,7 +698,9 @@ func (d *downloads) fetchPart(ctx context.Context, dl *Download, start90 int64) 
 	defer stall.Stop()
 	buf := make([]byte, 64<<10)
 	var written int64
+	var liveSpeed int64
 	lastSave, lastFree := time.Now(), int64(0)
+	lastRateAt, lastRateBytes := time.Now(), int64(0)
 	var ferr error
 	for {
 		stall.Reset(relayStall)
@@ -683,6 +715,22 @@ func (d *downloads) fetchPart(ctx context.Context, dl *Download, start90 int64) 
 			}
 			sc.Write(buf[:n])
 			written += int64(n)
+		}
+		if now := time.Now(); now.Sub(lastRateAt) >= time.Second {
+			liveSpeed = nextRate(liveSpeed, written-lastRateBytes, now.Sub(lastRateAt))
+			lastRateAt, lastRateBytes = now, written
+			covered := 0.0
+			if sc.FirstPTS >= 0 && sc.LastPTS >= 0 {
+				covered = float64(start90+max(0, ptsDiff(sc.LastPTS, sc.FirstPTS))) / ptsHz
+			}
+			d.mu.Lock()
+			if d.list[dl.ID] == dl {
+				dl.liveCovered = covered
+				dl.liveSpeed = liveSpeed
+				dl.liveSpeedSet = true
+			}
+			d.mu.Unlock()
+			d.changed()
 		}
 		if rerr != nil {
 			if !errors.Is(rerr, io.EOF) {

@@ -536,10 +536,13 @@ func (p *settingsPage) rows(a *app) []ui.Item {
 	default:
 		subs.Detail, subs.Sub = "Server's choice", "From your profile"
 	}
-	dir := a.cfg.downloadDir(a.dir)
+	dir := a.cfg.downloadDir(a.dir, onA30())
 	where := ui.Item{Label: "Downloads folder", Icon: "disc", Detail: "App folder"}
-	if a.cfg.Downloads == "videos" {
+	if dir != filepath.Join(a.dir, "downloads") {
 		where.Detail = "Videos"
+		if onA30() {
+			where.Detail = "MEDIA"
+		}
 	}
 	where.Sub = strings.TrimPrefix(dir, "/mnt/SDCARD/")
 	if free := cardFree(dir); free >= 0 {
@@ -620,12 +623,12 @@ func (p *settingsPage) handle(a *app, ev ui.Event) bool {
 		}
 		a.cfg.Subtitles = modes[(i+step+len(modes))%len(modes)]
 	case "Downloads folder":
-		if a.cfg.Downloads == "videos" {
-			a.cfg.Downloads = ""
-		} else {
+		if a.cfg.downloadDir(a.dir, onA30()) == filepath.Join(a.dir, "downloads") {
 			a.cfg.Downloads = "videos"
+		} else {
+			a.cfg.Downloads = "app"
 		}
-		a.dl.SetDir(a.cfg.downloadDir(a.dir))
+		a.dl.SetDir(a.cfg.downloadDir(a.dir, onA30()))
 	case "Video player":
 		if a.cfg.Player == "ffplay" {
 			a.cfg.Player = ""

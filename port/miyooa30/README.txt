@@ -6,28 +6,26 @@ An unofficial Jellyfin client for movies and shows, ported to the Miyoo A30
 
 Install (spruceOS):
 
-1. Extract the contents of this archive into the A30PORTS folder on the SD
-   card:
+1. Extract this archive onto the SD card root. It contains App/MiniFin/, so
+   after extracting you should have:
 
-       /mnt/SDCARD/Roms/A30PORTS/
-
-   After extracting you should have:
-
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin.sh
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/minifin
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/minifin-player
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libvdecoder.so
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libVE.so
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libvideoengine.so
-       /mnt/SDCARD/Roms/A30PORTS/MiniFin/lib/libawh264.so
-       /mnt/SDCARD/Roms/A30PORTS/README.txt
+       /mnt/SDCARD/App/MiniFin/config.json
+       /mnt/SDCARD/App/MiniFin/icon.png
+       /mnt/SDCARD/App/MiniFin/launch.sh
+       /mnt/SDCARD/App/MiniFin/minifin
+       /mnt/SDCARD/App/MiniFin/minifin-player
+       /mnt/SDCARD/App/MiniFin/README.txt
+       /mnt/SDCARD/App/MiniFin/lib/libvdecoder.so
+       /mnt/SDCARD/App/MiniFin/lib/libVE.so
+       /mnt/SDCARD/App/MiniFin/lib/libvideoengine.so
+       /mnt/SDCARD/App/MiniFin/lib/libawh264.so
 
    minifin-player is linked statically against FFmpeg 7.x (H.264/AAC).
-   MiniFin/lib holds the optional Cedar hardware decoder libraries; keep the
-   directory beside the player. Set MINIFIN_DECODER=sw to force software
+   App/MiniFin/lib holds the optional Cedar hardware decoder libraries; keep
+   the directory beside the player. Set MINIFIN_DECODER=sw to force software
    decoding, or MINIFIN_DECODER=cedar to require the hardware path.
 
-2. Launch MiniFin from Games -> Ports.
+2. Launch MiniFin from the spruceOS app menu.
 
 The first start looks for Jellyfin servers on the Wi-Fi. Approve the Quick
 Connect code on your phone, or sign in with a user name and password. The
@@ -69,14 +67,16 @@ Video playback:
 
 Downloads:
 
-  Downloaded videos are kept in MiniFin/downloads (or Videos/MiniFin on the
-  card, from Settings). They play offline and the positions you stop at are
-  sent to the server when it answers again.
+  Downloaded videos are kept in /mnt/SDCARD/Roms/MEDIA/MiniFin by default
+  (the same MEDIA folder GVU uses), or in App/MiniFin/downloads if you
+  switch Settings > Downloads folder to App folder. They play offline in
+  MiniFin and the positions you stop at are sent to the server when it
+  answers again.
 
 Logs:
 
-  MiniFin/minifin.log is the last run (the previous one is minifin.log.old).
-  Player diagnostics are in the same file.
+  App/MiniFin/minifin.log is the last run (the previous one is
+  minifin.log.old). Player diagnostics are in the same file.
 
 Requirements:
 
@@ -85,4 +85,4 @@ Requirements:
 
 MiniFin is not made by or affiliated with the Jellyfin project or Miyoo.
 The app is MIT; minifin-player is GPL-2.0-or-later. Licences are in
-MiniFin/licenses/.
+App/MiniFin/licenses/.
