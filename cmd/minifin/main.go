@@ -45,9 +45,9 @@ type Settings struct {
 	// Subtitles is "" (the server's choice, from the user's Jellyfin
 	// settings), "off" or "on".
 	Subtitles string `json:"subtitles,omitempty"`
-	// Downloads is "" (the MEDIA folder on the A30, the app's folder
-	// elsewhere), "app" (the app's folder) or "videos" (the card's media
-	// folder; the legacy value for that choice).
+	// Downloads is "" or "app" (App/MiniFin/downloads), "media" (the A30's
+	// MEDIA folder) or "videos" (the card's Videos folder; on the A30 it
+	// still means MEDIA).
 	Downloads string `json:"downloads,omitempty"`
 	// Player is "" (minifin-player when installed) or "ffplay".
 	Player string `json:"player,omitempty"`
@@ -65,14 +65,11 @@ func (s Settings) kbps() int {
 	return 1200
 }
 
-// downloadDir is where new downloads go. On the A30 that is the MEDIA
-// folder by default, so downloaded videos sit with the card's other media;
-// "app" keeps them in the app's own folder instead.
+// downloadDir is where new downloads go: the app's own downloads folder by
+// default. On the A30 "media" (or the legacy "videos") picks the MEDIA
+// folder instead; elsewhere "videos" picks the card's Videos folder.
 func (s Settings) downloadDir(app string, a30 bool) string {
-	if s.Downloads == "app" {
-		return filepath.Join(app, "downloads")
-	}
-	if a30 {
+	if a30 && (s.Downloads == "media" || s.Downloads == "videos") {
 		return mediaDir
 	}
 	if s.Downloads == "videos" {

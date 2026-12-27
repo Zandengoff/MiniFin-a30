@@ -624,7 +624,11 @@ func (p *settingsPage) handle(a *app, ev ui.Event) bool {
 		a.cfg.Subtitles = modes[(i+step+len(modes))%len(modes)]
 	case "Downloads folder":
 		if a.cfg.downloadDir(a.dir, onA30()) == filepath.Join(a.dir, "downloads") {
-			a.cfg.Downloads = "videos"
+			if onA30() {
+				a.cfg.Downloads = "media"
+			} else {
+				a.cfg.Downloads = "videos"
+			}
 		} else {
 			a.cfg.Downloads = "app"
 		}

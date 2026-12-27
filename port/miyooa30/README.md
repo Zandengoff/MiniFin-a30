@@ -107,9 +107,9 @@ for MiniFin's video relay. It also copies spruceOS's timezone from
 `shared-system.json`, switches the stick daemon to d-pad mode while the app
 runs, and rotates the log at 64 KB.
 
-By default downloads go to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` (the same
-MEDIA folder GVU scans); **Settings → Downloads folder** can switch new
-downloads to `App/MiniFin/downloads/`.
+By default downloads go to `App/MiniFin/downloads/`; **Settings → Downloads
+folder** can switch new downloads to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` (the
+same MEDIA folder GVU scans).
 
 `App/MiniFin/lib/` carries the optional Cedar hardware decoder libraries. The
 static player links FFmpeg 7.1 itself, so no FFmpeg shared libraries are

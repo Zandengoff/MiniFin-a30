@@ -67,9 +67,9 @@ Video playback:
 
 Downloads:
 
-  Downloaded videos are kept in /mnt/SDCARD/Roms/MEDIA/MiniFin by default
-  (the same MEDIA folder GVU uses), or in App/MiniFin/downloads if you
-  switch Settings > Downloads folder to App folder. They play offline in
+  Downloaded videos are kept in App/MiniFin/downloads by default, or in
+  /mnt/SDCARD/Roms/MEDIA/MiniFin (the same MEDIA folder GVU uses) if you
+  switch Settings > Downloads folder to MEDIA. They play offline in
   MiniFin and the positions you stop at are sent to the server when it
   answers again.
 

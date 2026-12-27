@@ -66,9 +66,9 @@ server setup, usage, screenshots and releases, see the main project:
 - SpruceOS App packaging under `/mnt/SDCARD/App/MiniFin/` (`config.json`,
   icon, launcher, bundled device `README.txt`, licences and `BUILD.txt`), so
   it launches from the spruceOS app menu instead of Games → Ports.
-- Downloads go to `/mnt/SDCARD/Roms/MEDIA/MiniFin/` by default (the MEDIA
-  folder GVU scans); Settings → Downloads folder can switch them to the app
-  folder.
+- Downloads go to `App/MiniFin/downloads/` by default; Settings → Downloads
+  folder can switch them to the card's MEDIA folder (`/mnt/SDCARD/Roms/MEDIA/MiniFin/`,
+  the folder GVU scans).
 
 For the app's browsing, streaming, downloads, Quick Connect, themes and other
 features, see the [main project README](https://github.com/zakijss/MiniFin#readme).
@@ -110,9 +110,9 @@ App/
 
 Settings and logs stay in `App/MiniFin/`; the last run is `minifin.log` (the
 previous one is `minifin.log.old`). Downloads go to
-`/mnt/SDCARD/Roms/MEDIA/MiniFin/` by default, or to
-`App/MiniFin/downloads/` when Settings → Downloads folder is set to App
-folder. The bundled `README.txt` carries the on-device instructions.
+`App/MiniFin/downloads/` by default, or to
+`/mnt/SDCARD/Roms/MEDIA/MiniFin/` when Settings → Downloads folder is set to
+MEDIA. The bundled `README.txt` carries the on-device instructions.
 
 ## Controls
 
